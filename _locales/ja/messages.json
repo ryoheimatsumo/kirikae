@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Kirikae"
+  },
+  "extDescription": {
+    "message": "最近使った順にタブを切り替える。サムネイル付きの一覧をページに重ねて表示（Alt+Tab 風）。外部通信なし。"
+  },
+  "cmdForward": {
+    "message": "最近使った順に次のタブへ（Ctrl+Tab や Ctrl+Q を割り当てる）"
+  },
+  "cmdBackward": {
+    "message": "最近使った順に前のタブへ（Ctrl+Shift+Tab や Ctrl+Shift+Q を割り当てる）"
+  }
+}

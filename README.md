@@ -1,0 +1,124 @@
+<p align="center"><img src="icons/icon128.png" width="96" height="96" alt="Kirikae icon"></p>
+
+# Kirikae
+
+**Switch Chrome tabs in most-recently-used order, with a thumbnail overlay — like Alt+Tab, but for tabs.**
+
+*Kirikae* (切り替え) means "switching" in Japanese.
+
+[日本語版 README](README.ja.md)
+
+![Kirikae overlay](docs/screenshot.png)
+
+## Features
+
+- Hold <kbd>Ctrl</kbd> and press your shortcut to open an overlay of the tabs in the current window, most recently used first (up to 10). The previous tab is preselected.
+- Keep pressing the shortcut to move through the list; release <kbd>Ctrl</kbd> to switch.
+- A quick tap jumps straight to the previous tab without showing the overlay.
+- Thumbnails of each tab, kept in memory only.
+- No network requests, no analytics, no accounts.
+
+## Install
+
+Kirikae is not on the Chrome Web Store yet. Load it as an unpacked extension:
+
+1. Clone this repository (or download it as a ZIP and unzip it).
+2. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and select the repository folder.
+
+## Set the shortcut
+
+Open `chrome://extensions/shortcuts` and assign keys to **Kirikae**:
+
+| Command | Suggested key |
+|---|---|
+| Next tab in recently used order | <kbd>Ctrl</kbd>+<kbd>Q</kbd> |
+| Previous tab in recently used order | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> |
+
+On macOS, choose the <kbd>Control</kbd> key (not <kbd>Command</kbd>).
+
+### Using Ctrl+Tab (optional)
+
+Chrome does not let you pick <kbd>Ctrl</kbd>+<kbd>Tab</kbd> on the shortcuts page, but you can set it from DevTools:
+
+1. Open `chrome://extensions/shortcuts`.
+2. Open DevTools (<kbd>⌘</kbd><kbd>⌥</kbd><kbd>J</kbd> on macOS, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> elsewhere) and run:
+
+```js
+for (const [commandName, keybinding] of [["cycle-forward", "Ctrl+Tab"], ["cycle-backward", "Ctrl+Shift+Tab"]]) {
+  chrome.developerPrivate.updateExtensionCommand({ extensionId: "pmfcgdghobdnhnokmaaefbbefdombgmk", commandName, keybinding });
+}
+```
+
+This replaces Chrome's own <kbd>Ctrl</kbd>+<kbd>Tab</kbd> (next tab in strip order). Use <kbd>⌘</kbd><kbd>⌥</kbd><kbd>→</kbd> / <kbd>←</kbd> (macOS) or <kbd>Ctrl</kbd>+<kbd>PgDn</kbd> / <kbd>PgUp</kbd> for that instead. The extension ID is fixed by the `key` in `manifest.json`, so the snippet works for every unpacked install. Removing the extension removes the binding.
+
+## Usage
+
+| Action | Result |
+|---|---|
+| Hold <kbd>Ctrl</kbd>, press the shortcut | Open the overlay with the previous tab selected; each press moves to the next tab |
+| Hold <kbd>Ctrl</kbd>, press the reverse shortcut | Move backward |
+| Release <kbd>Ctrl</kbd> | Switch to the selected tab |
+| Quick tap | Switch to the previous tab without the overlay |
+| <kbd>Esc</kbd> | Close without switching |
+| Arrow keys, mouse click | Move the selection, switch to the clicked tab |
+
+## Limitations
+
+- Chrome extensions can only draw on regular web pages. On the New Tab page, `chrome://` pages, the Chrome Web Store and the PDF viewer, Kirikae does not show the overlay: each press steps one tab further back and it switches 0.6 seconds after the last press.
+- Browser UI such as the side panel, toolbar and tab strip cannot be covered. The overlay covers the page area only.
+- If Kirikae cannot tell whether <kbd>Ctrl</kbd> is still held (for example while typing in the address bar, or right after installing), it shows the overlay and switches 0.9 seconds after the last press, or as soon as it sees <kbd>Ctrl</kbd> released.
+- The overlay is shown in the top layer, so it appears above a page's modal dialogs. While a modal dialog is open, mouse clicks on the overlay don't work; keyboard does.
+- A thumbnail is taken about 0.5 seconds after a tab becomes visible. Tabs you only glanced at, or haven't opened since Chrome started, show their icon instead.
+- Tested on Chrome for macOS. Windows and Linux are untested.
+
+## Privacy and permissions
+
+Kirikae makes no network requests. Thumbnails are stored in `chrome.storage.session`, which lives in memory and is cleared when Chrome quits.
+
+| Permission | Why |
+|---|---|
+| `tabs` | Read tab titles and URLs to build the list, and switch tabs |
+| `storage` | Keep thumbnails in memory and a short diagnostic log |
+| `scripting` | Add the overlay script to tabs that were open before installation |
+| `favicon` | Show site icons from Chrome's local cache |
+| Access to all sites | Draw the overlay on the page and take thumbnails of the visible tab |
+
+The overlay script does not read page content. It only listens for the <kbd>Ctrl</kbd>, arrow, <kbd>Enter</kbd> and <kbd>Esc</kbd> keys.
+
+## Troubleshooting
+
+Kirikae keeps the last 50 switch events in `chrome.storage.local` under `diag`. Only the URL scheme and the path taken are recorded, not URLs.
+
+To read it, open `chrome://extensions`, click **Service worker** under Kirikae, and run `(await chrome.storage.local.get('diag')).diag` in the console.
+
+| `path` | Meaning |
+|---|---|
+| `overlay` | Overlay shown, switched on <kbd>Ctrl</kbd> release |
+| `overlay-timed` | Overlay shown, switched after a timeout (state of <kbd>Ctrl</kbd> unknown) |
+| `quick` | Quick tap, switched without the overlay |
+| `direct` | The page can't show an overlay; switched after a timeout (`why` gives the reason) |
+
+After editing the source, click the reload button on `chrome://extensions`. Mixing old and new files can break the overlay.
+
+## Development
+
+```sh
+npm install
+npx playwright install chromium
+npm test
+```
+
+The tests load the extension into Playwright's Chromium and drive it through a test hook on the service worker (`globalThis.__kirikaeTest`).
+
+| File | Role |
+|---|---|
+| `manifest.json` | Manifest V3. `key` pins the extension ID for unpacked installs. Remove it before uploading to the Chrome Web Store. |
+| `background.js` | MRU ordering, switching, thumbnails, keep-alive |
+| `content.js` | Shows the overlay on the page and detects <kbd>Ctrl</kbd> release |
+| `ui.js` | Renders the overlay |
+| `_locales/` | English and Japanese strings |
+
+## License
+
+[MIT](LICENSE)

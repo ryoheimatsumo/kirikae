@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Kirikae"
+  },
+  "extDescription": {
+    "message": "Switch tabs in most-recently-used order with a thumbnail overlay, like Alt+Tab. No network access."
+  },
+  "cmdForward": {
+    "message": "Next tab in recently used order (assign Ctrl+Tab or Ctrl+Q)"
+  },
+  "cmdBackward": {
+    "message": "Previous tab in recently used order (assign Ctrl+Shift+Tab or Ctrl+Shift+Q)"
+  }
+}

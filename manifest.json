@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_extName__",
+  "version": "1.0.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArgEZh6tmsD3z55ubMtMkaco8hsf+X73pl7vtKcV/SThafkpkMHJOKPXMXE3qDc635YB5NMEGH+/Dd0xYlM9iT962yB2MBDGguWr4kmev8eUUbsP/7L0YcMin9bZgZmGCWEwKUxoX2isBlz9Cv/Km4ohJZvcIHr5gznvw8svCy7FU3qICvowU1MfRjGOSDwkNpPixiU3TRv1u6VxSCrBDZkHw6YAhbnCmfxY+OhKbSXQymTqO6QGkkG24Bzw8pi9EEtLjqK/vUl3MomqyCdAOl1nrsb0RPSRvHEfPlojf1RTRKWg/vPkODPn1592R4I4fmzwbXujqSEcyoG8w99YI9wIDAQAB",
+  "permissions": [
+    "tabs",
+    "storage",
+    "scripting",
+    "favicon"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "ui.js",
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "_favicon/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "commands": {
+    "cycle-forward": {
+      "description": "__MSG_cmdForward__"
+    },
+    "cycle-backward": {
+      "description": "__MSG_cmdBackward__"
+    }
+  }
+}
