@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "pack": "node scripts/pack.mjs",
     "test": "node test/e2e.mjs"
   },
   "devDependencies": {
