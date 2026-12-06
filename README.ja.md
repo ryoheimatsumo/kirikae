@@ -2,7 +2,7 @@
 
 # Kirikae
 
-**Chrome のタブを、最近使った順にサムネイル付きの一覧から切り替える拡張機能。タブ版の Alt+Tab。**
+**最近使った Chrome のタブを、画面のサムネイルを見ながら選べます。**
 
 [English README](README.md)
 
@@ -18,7 +18,9 @@
 
 ## インストール
 
-Chrome ウェブストアにはまだ公開していないので、パッケージ化されていない拡張機能として読み込む。
+[Chrome ウェブストアから Kirikae をインストール](https://chromewebstore.google.com/detail/kirikae/iklcfbkecdpdimpemlcpbpfciekpmdml)できます。
+
+このリポジトリからパッケージ化されていない拡張機能として読み込む場合は、以下の手順を使います。
 
 1. このリポジトリを clone する（または ZIP でダウンロードして展開する）
 2. `chrome://extensions` を開き、右上の「デベロッパー モード」をオンにする
@@ -26,9 +28,9 @@ Chrome ウェブストアにはまだ公開していないので、パッケー�
 
 ## ショートカットの設定
 
-`chrome://extensions/shortcuts` を開き、「Kirikae」にキーを割り当てる。
+1.0.1 以降を新規インストールすると、次のショートカットが割り当てられます。変更したい場合や、別のショートカットと競合して割り当てられなかった場合は、`chrome://extensions/shortcuts` で「Kirikae」の割り当てを設定できます。
 
-| コマンド | おすすめのキー |
+| コマンド | デフォルトのキー |
 |---|---|
 | 最近使った順に次のタブへ | <kbd>Ctrl</kbd>+<kbd>Q</kbd> |
 | 最近使った順に前のタブへ | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> |
@@ -43,12 +45,13 @@ Chrome はショートカットの設定画面で <kbd>Ctrl</kbd>+<kbd>Tab</kbd>
 2. 開発者ツールを開き（Mac は <kbd>⌘</kbd><kbd>⌥</kbd><kbd>J</kbd>、それ以外は <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>）、次を実行する
 
 ```js
+const extensionId = "iklcfbkecdpdimpemlcpbpfciekpmdml"; // Chrome ウェブストア版
 for (const [commandName, keybinding] of [["cycle-forward", "Ctrl+Tab"], ["cycle-backward", "Ctrl+Shift+Tab"]]) {
-  chrome.developerPrivate.updateExtensionCommand({ extensionId: "pmfcgdghobdnhnokmaaefbbefdombgmk", commandName, keybinding });
+  chrome.developerPrivate.updateExtensionCommand({ extensionId, commandName, keybinding });
 }
 ```
 
-割り当てると、Chrome 本来の <kbd>Ctrl</kbd>+<kbd>Tab</kbd>（並び順で隣のタブへ）は使えなくなる。その動きは <kbd>⌘</kbd><kbd>⌥</kbd><kbd>→</kbd> / <kbd>←</kbd>（Mac）か <kbd>Ctrl</kbd>+<kbd>PgDn</kbd> / <kbd>PgUp</kbd> で代用する。拡張機能IDは `manifest.json` の `key` で固定しているので、このコードはどの環境でもそのまま使える。拡張機能を削除すれば割り当ても消える。
+パッケージ化されていない版では、拡張機能 ID に `pmfcgdghobdnhnokmaaefbbefdombgmk` を使います。割り当て後に並び順で隣のタブへ移るには、<kbd>⌘</kbd><kbd>⌥</kbd><kbd>→</kbd> / <kbd>←</kbd>（Mac）か <kbd>Ctrl</kbd>+<kbd>PgDn</kbd> / <kbd>PgUp</kbd> を使います。拡張機能を削除すると、割り当ても消えます。
 
 ## 操作
 

@@ -14,7 +14,7 @@ Chrome ウェブストア（CWS）へ公開するための手順・アップロ�
    ```sh
    npm run pack
    ```
-   - `dist/kirikae-v1.0.0.zip` が生成されます。
+   - `dist/kirikae-v<version>.zip` が生成されます。`<version>` は `manifest.json` のバージョンです。
    - ストア提出時にエラーになる `manifest.json` の `"key"` は自動で除去され、テスト・ドキュメント類は除外されます（リポジトリの `manifest.json` 自体は変更されません）。
 
 ---
@@ -23,7 +23,7 @@ Chrome ウェブストア（CWS）へ公開するための手順・アップロ�
 
 | 用途 | ファイル | 仕様 |
 |---|---|---|
-| 拡張機能パッケージ | `dist/kirikae-v1.0.0.zip` | MV3、`key` 除去済み |
+| 拡張機能パッケージ | `dist/kirikae-v<version>.zip` | MV3、`key` 除去済み |
 | ストアアイコン | `docs/store/icon-store-128x128.png` | 128×128 PNG（CWS 推奨の 16px 余白付き） |
 | スクリーンショット（必須） | `docs/store/screenshot-1280x800.png` | 1280×800 24-bit PNG（透過なし） |
 | 小型プロモーションタイル（任意・推奨） | `docs/store/promo-small-440x280.png` | 440×280 24-bit PNG（透過なし） |
@@ -38,7 +38,7 @@ Chrome ウェブストア（CWS）へ公開するための手順・アップロ�
 ### Detailed Description — English
 
 ```text
-Switch Chrome tabs in most-recently-used (MRU) order with a thumbnail overlay — like Alt+Tab, but for tabs.
+See screenshots of your recently used Chrome tabs and pick the page you want to return to. Set your own shortcut in Chrome’s extension settings to open the preview list or jump straight back to the tab you were just using.
 
 KEY FEATURES
 • Hold Ctrl and press your shortcut to open an overlay of tabs in the current window, ordered by most recently used (up to 10 tabs), with the previous tab preselected.
@@ -49,9 +49,7 @@ KEY FEATURES
 • 100% local: no network requests, no analytics, no accounts.
 
 SETUP AFTER INSTALL
-1. Open chrome://extensions/shortcuts
-2. Assign shortcuts to Kirikae (for example, Ctrl+Q for next tab and Ctrl+Shift+Q for previous tab).
-   On macOS, use the Control key (not Command).
+The default is Ctrl+Q for next tab and Ctrl+Shift+Q for previous tab. To change these shortcuts or set them if they conflict with another shortcut, open chrome://extensions/shortcuts and find Kirikae. On macOS, these shortcuts use the Control key.
 
 NOTES & LIMITATIONS
 • Chrome extensions cannot draw overlays on restricted pages such as the New Tab page, chrome:// pages, the Chrome Web Store, or the built-in PDF viewer. On those pages, Kirikae switches tabs directly without showing the overlay.
@@ -61,7 +59,7 @@ NOTES & LIMITATIONS
 ### 詳細説明 — 日本語（Japanese ロケール用）
 
 ```text
-Chrome のタブを、最近使った順（MRU）にサムネイル付きの一覧から切り替える拡張機能です。タブ版の Alt+Tab として使えます。
+最近使ったタブが画面のサムネイル付きで並ぶので、戻りたいページを見つけて選べます。ショートカットは Chrome の拡張機能設定で好きなキーの組み合わせを選べます。ひと押しで直前のタブにも戻れます。
 
 主な機能
 ・Ctrl を押したままショートカットを押すと、現在のウィンドウのタブが最近使った順に一覧表示されます（最大10件・直前のタブが選択済み）。
@@ -72,9 +70,7 @@ Chrome のタブを、最近使った順（MRU）にサムネイル付きの一�
 ・外部への通信、利用状況の収集、アカウント登録はいずれも行いません。
 
 インストール後の設定
-1. chrome://extensions/shortcuts を開く
-2. 「Kirikae」にショートカットを割り当てる（例: 次へ = Ctrl+Q、前へ = Ctrl+Shift+Q）
-   ※ Mac では Command ではなく Control キーを使用します。
+デフォルトは「次へ」が Ctrl+Q、「前へ」が Ctrl+Shift+Q です。変更したいときや、ほかのショートカットと競合して割り当てられなかったときは、chrome://extensions/shortcuts で「Kirikae」の設定を開いてください。Mac では Control キーを使います。
 
 ご注意
 ・Chrome の仕様上、新しいタブ、`chrome://` 画面、Chrome ウェブストア、PDF ビューア上には一覧を表示できません。それらのページでは一覧を出さずに直接タブを切り替えます。
@@ -90,7 +86,7 @@ Chrome のタブを、最近使った順（MRU）にサムネイル付きの一�
 ### Single Purpose Description（単一目的の説明）
 
 ```text
-Kirikae lets users switch tabs within the current Chrome window in most-recently-used (MRU) order using keyboard shortcuts and an in-page thumbnail overlay.
+Kirikae lets users switch to a recently used tab in the current Chrome window with a keyboard shortcut. Users can jump straight to their previous tab or choose from a list with tab previews.
 ```
 
 ### Permission Justifications（権限ごとの使用理由）
@@ -105,15 +101,15 @@ Kirikae lets users switch tabs within the current Chrome window in most-recently
   ```
 - **`scripting`**
   ```text
-  Used to inject the local overlay UI scripts (ui.js and content.js) into regular web tabs that were already open when Kirikae is installed or updated, or if a tab does not yet have the content script active, so the keyboard-driven overlay works immediately without requiring users to reload every tab.
+  Kirikae uses this permission to load its bundled tab switcher scripts into eligible tabs that were already open when the extension was installed or updated, or that do not yet have the scripts running.
   ```
 - **`favicon`**
   ```text
-  Used to render site icons from Chrome's local /_favicon/ cache inside the tab switcher cards and as a fallback before a tab's thumbnail has been captured.
+  Kirikae uses Chrome’s local favicon cache to show the site icon for each tab, including when a tab preview is not available.
   ```
 - **Host permissions (`<all_urls>`)**
   ```text
-  Required for two core behaviors across whatever web pages the user happens to have open: (1) injecting the Shadow DOM tab-switcher overlay and detecting Ctrl key release on the active page via content scripts, and (2) calling chrome.tabs.captureVisibleTab after tab activation/load to generate local in-memory thumbnails (activeTab alone cannot capture thumbnails on tab activation events). The extension never reads page content and makes zero network requests.
+  Kirikae needs host access to show its tab switcher and detect shortcut key release on eligible pages, and to create previews of the visible tab when it is activated or finishes loading. The activeTab permission alone does not cover tab activation events. Previews stay in browser memory and are cleared when Chrome quits.
   ```
 
 ### Remote Code（リモートコードの使用）
@@ -122,7 +118,7 @@ Kirikae lets users switch tabs within the current Chrome window in most-recently
 
 ### Data Usage（データ利用の申告）
 
-- ユーザーデータ収集のチェックボックス: **すべて未チェック**（収集・送信なし）
+- **ウェブ履歴**と**ウェブサイトのコンテンツ**を選択します。開いているタブの URL・タイトル・最終アクセス時刻、およびタブの画面プレビューを端末内で扱うためです。端末内だけの処理も申告対象です。[Google のユーザーデータ FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
 - **Certifications（誓約チェックボックス）**: 3項目すべてにチェックを入れる
   - I do not sell or transfer user data to third parties...
   - I do not use or transfer user data for purposes that are unrelated to the item's single purpose
@@ -149,6 +145,6 @@ Kirikae lets users switch tabs within the current Chrome window in most-recently
    - インストール欄を Chrome ウェブストアの公開リンクに更新する。
    - `Ctrl+Tab` 割り当て用スニペットの `extensionId` をストア公開版の拡張機能 ID に更新する（またはストア版・unpacked 版の両方を案内する）。
 3. **次回バージョンアップ時の手順**
-   - `manifest.json` と `package.json` の `version` を同じ値に上げる（例: `1.0.1`）
+   - `manifest.json` と `package.json` の `version` を同じ値に上げる
    - `npm test` で E2E テストを通す
    - `npm run pack` で新しい ZIP を生成し、Developer Dashboard の **Package → Upload new package** からアップロードする
