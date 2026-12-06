@@ -3,7 +3,7 @@
     "message": "Kirikae"
   },
   "extDescription": {
-    "message": "Switch tabs in most-recently-used order with a thumbnail overlay, like Alt+Tab. No network access."
+    "message": "Pick a recently used Chrome tab from screenshot previews. Set your own keyboard shortcut. No network requests."
   },
   "cmdForward": {
     "message": "Next tab in recently used order (assign Ctrl+Tab or Ctrl+Q)"

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "icons": {
@@ -50,9 +50,17 @@
   ],
   "commands": {
     "cycle-forward": {
+      "suggested_key": {
+        "default": "Ctrl+Q",
+        "mac": "MacCtrl+Q"
+      },
       "description": "__MSG_cmdForward__"
     },
     "cycle-backward": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Q",
+        "mac": "MacCtrl+Shift+Q"
+      },
       "description": "__MSG_cmdBackward__"
     }
   }

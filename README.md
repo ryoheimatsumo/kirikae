@@ -2,7 +2,7 @@
 
 # Kirikae
 
-**Switch Chrome tabs in most-recently-used order, with a thumbnail overlay — like Alt+Tab, but for tabs.**
+**Pick a recently used Chrome tab by looking at screenshots of the pages you had open.**
 
 *Kirikae* (切り替え) means "switching" in Japanese.
 
@@ -20,7 +20,9 @@
 
 ## Install
 
-Kirikae is not on the Chrome Web Store yet. Load it as an unpacked extension:
+Install [Kirikae from the Chrome Web Store](https://chromewebstore.google.com/detail/kirikae/iklcfbkecdpdimpemlcpbpfciekpmdml).
+
+To load it from this repository as an unpacked extension:
 
 1. Clone this repository (or download it as a ZIP and unzip it).
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
@@ -28,9 +30,9 @@ Kirikae is not on the Chrome Web Store yet. Load it as an unpacked extension:
 
 ## Set the shortcut
 
-Open `chrome://extensions/shortcuts` and assign keys to **Kirikae**:
+Starting with 1.0.1, Kirikae uses these shortcuts on a fresh install. Open `chrome://extensions/shortcuts` to change them or assign any shortcut that Chrome left unassigned because of a conflict.
 
-| Command | Suggested key |
+| Command | Default shortcut |
 |---|---|
 | Next tab in recently used order | <kbd>Ctrl</kbd>+<kbd>Q</kbd> |
 | Previous tab in recently used order | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> |
@@ -45,12 +47,13 @@ Chrome does not let you pick <kbd>Ctrl</kbd>+<kbd>Tab</kbd> on the shortcuts pag
 2. Open DevTools (<kbd>⌘</kbd><kbd>⌥</kbd><kbd>J</kbd> on macOS, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> elsewhere) and run:
 
 ```js
+const extensionId = "iklcfbkecdpdimpemlcpbpfciekpmdml"; // Chrome Web Store version
 for (const [commandName, keybinding] of [["cycle-forward", "Ctrl+Tab"], ["cycle-backward", "Ctrl+Shift+Tab"]]) {
-  chrome.developerPrivate.updateExtensionCommand({ extensionId: "pmfcgdghobdnhnokmaaefbbefdombgmk", commandName, keybinding });
+  chrome.developerPrivate.updateExtensionCommand({ extensionId, commandName, keybinding });
 }
 ```
 
-This replaces Chrome's own <kbd>Ctrl</kbd>+<kbd>Tab</kbd> (next tab in strip order). Use <kbd>⌘</kbd><kbd>⌥</kbd><kbd>→</kbd> / <kbd>←</kbd> (macOS) or <kbd>Ctrl</kbd>+<kbd>PgDn</kbd> / <kbd>PgUp</kbd> for that instead. The extension ID is fixed by the `key` in `manifest.json`, so the snippet works for every unpacked install. Removing the extension removes the binding.
+For an unpacked install, use `pmfcgdghobdnhnokmaaefbbefdombgmk` as the extension ID. This replaces Chrome's own <kbd>Ctrl</kbd>+<kbd>Tab</kbd> (next tab in strip order). Use <kbd>⌘</kbd><kbd>⌥</kbd><kbd>→</kbd> / <kbd>←</kbd> (macOS) or <kbd>Ctrl</kbd>+<kbd>PgDn</kbd> / <kbd>PgUp</kbd> to move in strip order. Removing the extension removes the binding.
 
 ## Usage
 
