@@ -72,7 +72,7 @@ For an unpacked install, use `pmfcgdghobdnhnokmaaefbbefdombgmk` as the extension
 
 ## Limitations
 
-- Chrome extensions can only draw on regular web pages. On the New Tab page, `chrome://` pages, the Chrome Web Store and the PDF viewer, MRU switching does not show the overlay and switches 0.6 seconds after the last press, while the pinned tabs and bookmarks pickers open in a small popup window.
+- Chrome extensions can only draw on regular web pages. On the New Tab page, `chrome://` pages, the Chrome Web Store and the PDF viewer, MRU switching does not show the overlay and switches 0.6 seconds after the last press, while the pinned tabs and bookmarks pickers open as a toolbar action popup instead of a separate window.
 - Browser UI such as the side panel, toolbar and tab strip cannot be covered. The overlay covers the page area only.
 - If Kirikae cannot tell whether <kbd>Ctrl</kbd> is still held (for example while typing in the address bar, or right after installing), it shows the overlay and switches 0.9 seconds after the last press, or as soon as it sees <kbd>Ctrl</kbd> released.
 - The overlay is shown in the top layer, so it appears above a page's modal dialogs. While a modal dialog is open, mouse clicks on the overlay don't work; keyboard does.
@@ -125,7 +125,7 @@ The tests load the extension into Playwright's Chromium and drive it through a t
 | `background.js` | MRU ordering, switching, thumbnails, keep-alive |
 | `content.js` | Shows the overlay on the page and detects <kbd>Ctrl</kbd> release |
 | `ui.js` | Renders the overlay |
-| `picker.html` / `picker.js` | Fallback popup window for pickers on restricted pages (`chrome://`, etc.) |
+| `picker.html` / `picker.js` | Action popup fallback for pickers on restricted pages (`chrome://`, etc.) |
 | `_locales/` | English and Japanese strings |
 
 ## License

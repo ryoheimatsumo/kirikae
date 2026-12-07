@@ -1,7 +1,15 @@
-// Kirikae — restricted-page fallback window for pinned tabs / bookmarks picker
+// Kirikae — Chrome action popup for pinned tabs / bookmarks picker (used on restricted pages or toolbar click)
 (() => {
   let state = null; // { items, index, view }
   let done = false;
+
+  const port = chrome.runtime.connect({ name: 'ts-picker-popup' });
+  port.onMessage.addListener((msg) => {
+    if (msg && msg.type === 'ts-hide') {
+      done = true;
+      window.close();
+    }
+  });
 
   const send = (msg) => {
     try {
@@ -16,7 +24,7 @@
     chrome.runtime
       .sendMessage({ type: 'ts-commit', index: i })
       .catch(() => {})
-      .finally(() => setTimeout(() => window.close(), 50));
+      .finally(() => window.close());
   }
 
   function cancel() {
@@ -25,7 +33,7 @@
     chrome.runtime
       .sendMessage({ type: 'ts-cancel' })
       .catch(() => {})
-      .finally(() => setTimeout(() => window.close(), 50));
+      .finally(() => window.close());
   }
 
   function select(i) {
@@ -92,6 +100,5 @@
       data.thumbs.forEach((t, i) => t && state.view.setThumb(i, t));
     }
     window.focus();
-    setTimeout(() => window.addEventListener('blur', () => cancel()), 150);
   }).catch(() => window.close());
 })();

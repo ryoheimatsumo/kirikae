@@ -2,7 +2,7 @@
 // 最近使った順（tab.lastAccessed）にタブを並べ、一覧から切り替える。
 // 固定タブ一覧・ブックマークバー一覧も、同じ一覧 UI で開きっぱなしピッカーとして表示できる。
 // 一覧はページの上に重ねて表示する。重ねられないページ（新しいタブ、chrome://、PDF など）では、
-// 通常切り替えは一覧を出さず時間で確定し、ピッカーは専用ポップアップウィンドウで表示する。
+// 通常切り替えは一覧を出さず時間で確定し、ピッカーはツールバーのアクションポップアップで表示する（別ウィンドウは開かない）。
 // 外部への通信は一切しない。サムネイルは chrome.storage.session（メモリ上のみ、ブラウザ終了で消える）に置く。
 
 const MAX_ITEMS = 10;
@@ -17,7 +17,7 @@ const DIAG_MAX = 50;
 // kind: 'mru' | 'pinned' | 'bookmarks'
 // mode: 'overlay'（ページに重ねて表示、Ctrl の離しで確定）| 'overlay-timed'（同、時間で確定）
 //       | 'direct'（一覧を出せないページ。時間で確定）
-//       | 'picker'（ページに重ねて開きっぱなし）| 'picker-window'（一覧を出せないページ用のポップアップ）
+//       | 'picker'（ページに重ねて開きっぱなし）| 'picker-popup'（制限ページ用のアクションポップアップ）
 let cycle = null;
 let queue = Promise.resolve();
 const enqueue = (fn) => {
@@ -52,11 +52,7 @@ function belongsToCycle(tab) {
 // ---------- MRU 切り替え ----------
 
 async function step(dir, tab) {
-  const origWinId = cycle && cycle.mode === 'picker-window' ? cycle.windowId : null;
   if (cycle && cycle.kind !== 'mru') endCycle(true);
-  if (origWinId != null && (!tab || tab.windowId !== origWinId)) {
-    [tab] = await chrome.tabs.query({ active: true, windowId: origWinId });
-  }
   if (!tab || !tab.active) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab) return;
   if (cycle && !belongsToCycle(tab)) endCycle(true);
@@ -76,9 +72,7 @@ async function step(dir, tab) {
     kind: 'mru',
     windowId: tab.windowId,
     hostTabId: tab.id,
-    popupWindowId: null,
-    popupTabId: null,
-    openingPopup: false,
+    popupPort: null,
     items,
     tabIds: items.map((it) => it.id),
     index: dir > 0 ? 1 : items.length - 1,
@@ -110,34 +104,17 @@ async function step(dir, tab) {
 
 // ---------- 固定タブ・ブックマークピッカー ----------
 
-async function openPicker(kind, tab) {
-  // 同じピッカーが開いているときに再度ショートカットを押したら閉じる（トグル）
-  if (cycle && cycle.kind === kind) {
-    endCycle(true);
-    return;
-  }
-  const origWinId = cycle && cycle.mode === 'picker-window' ? cycle.windowId : null;
-  if (cycle) endCycle(true);
-
-  if (origWinId != null && (!tab || tab.windowId !== origWinId)) {
-    [tab] = await chrome.tabs.query({ active: true, windowId: origWinId });
-  }
-  if (!tab || !tab.active) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab) return;
-
+async function buildPickerCycle(kind, tab) {
   const { items, index } = kind === 'pinned' ? await getPinnedItems(tab) : await getBookmarkItems(tab);
   const heading = chrome.i18n.getMessage(kind === 'pinned' ? 'headerPinned' : 'headerBookmarks') || kind;
   const emptyText = chrome.i18n.getMessage(kind === 'pinned' ? 'emptyPinned' : 'emptyBookmarks') || '';
   const hint = chrome.i18n.getMessage('hintPicker') || '';
   const meta = { items, index, heading, emptyText, hint, showKeys: true };
-
-  cycle = {
+  return {
     kind,
     windowId: tab.windowId,
     hostTabId: tab.id,
-    popupWindowId: null,
-    popupTabId: null,
-    openingPopup: false,
+    popupPort: null,
     items,
     tabIds: items.map((it) => it.id),
     index,
@@ -146,52 +123,40 @@ async function openPicker(kind, tab) {
     timer: 0,
     safety: 0,
   };
+}
+
+async function openPicker(kind, tab) {
+  // 同じピッカーが開いているときに再度ショートカットを押したら閉じる（トグル）
+  if (cycle && cycle.kind === kind) {
+    endCycle(true);
+    return;
+  }
+  if (cycle) endCycle(true);
+
+  if (!tab || !tab.active) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab) return;
+
+  cycle = await buildPickerCycle(kind, tab);
   const c = cycle;
-  const shown = await tryShow(tab, { type: 'ts-show', picker: true, ...meta });
+  const shown = await tryShow(tab, { type: 'ts-show', picker: true, ...c.meta });
   if (cycle !== c) return;
   if (shown.res) {
-    sendThumbs(c, items);
+    sendThumbs(c, c.items);
     diag({ path: `picker-${kind}`, scheme: scheme(tab.url), via: shown.via });
     return;
   }
-  await openPickerWindow(c, tab, shown.why);
+  // ページに重ねられないページでは、別ウィンドウではなく拡張機能のポップアップを開く
+  await openPickerPopup(c, tab, shown.why);
 }
 
-async function openPickerWindow(c, tab, why) {
-  c.mode = 'picker-window';
-  c.openingPopup = true;
+async function openPickerPopup(c, tab, why) {
+  c.mode = 'picker-popup';
   try {
-    const n = c.items.length;
-    const cols = Math.max(1, Math.min(n || 1, 5));
-    const rows = Math.max(1, Math.min(Math.ceil((n || 1) / cols), 4));
-    const width = n ? cols * 220 + (cols - 1) * 12 + 48 : 380;
-    const height = n ? rows * 195 + (rows - 1) * 12 + 110 : 180;
-    let createOpts = {
-      url: chrome.runtime.getURL('picker.html'),
-      type: 'popup',
-      width,
-      height,
-      focused: true,
-    };
-    try {
-      const parent = await chrome.windows.get(c.windowId);
-      if (parent && parent.width && parent.height) {
-        createOpts.left = Math.max(0, Math.round((parent.left || 0) + (parent.width - width) / 2));
-        createOpts.top = Math.max(0, Math.round((parent.top || 0) + (parent.height - height) / 2));
-      }
-    } catch (_) {}
-    const win = await chrome.windows.create(createOpts);
-    if (cycle !== c) {
-      if (win && win.id != null) chrome.windows.remove(win.id).catch(() => {});
-      return;
-    }
-    c.popupWindowId = win.id;
-    if (!c.popupTabId && win.tabs && win.tabs[0]) c.popupTabId = win.tabs[0].id;
-    c.openingPopup = false;
-    diag({ path: `picker-window-${c.kind}`, scheme: scheme(tab.url), why });
-    sendThumbs(c, c.items);
-  } catch (_) {
-    c.openingPopup = false;
+    await chrome.action.openPopup({ windowId: c.windowId });
+    if (cycle !== c) return;
+    diag({ path: `picker-popup-${c.kind}`, scheme: scheme(tab.url), why });
+  } catch (e) {
+    diag({ path: `picker-popup-failed-${c.kind}`, scheme: scheme(tab.url), why, err: String((e && e.message) || e) });
     if (cycle === c) endCycle(false);
   }
 }
@@ -301,18 +266,20 @@ async function tryShow(tab, msg) {
   } catch (_) {
     /* content script がいない（インストール前から開いていたタブ等） */
   }
-  try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['ui.js', 'content.js'] });
-    const r = await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
-    if (r && r.ok) return { res: r, via: 'injected' };
-  } catch (_) {
-    /* PDF ビューアなど注入できないページ */
+  for (const target of [{ tabId: tab.id, allFrames: true }, { tabId: tab.id, frameIds: [0] }]) {
+    try {
+      await chrome.scripting.executeScript({ target, files: ['ui.js', 'content.js'] });
+      const r = await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
+      if (r && r.ok) return { res: r, via: 'injected' };
+    } catch (_) {
+      /* 一部サブフレームや PDF ビューアなど注入できないページ */
+    }
   }
   return { res: null, why: 'inject-failed' };
 }
 
 function armTimers() {
-  if (!cycle || cycle.mode === 'picker' || cycle.mode === 'picker-window') return;
+  if (!cycle || cycle.mode === 'picker' || cycle.mode === 'picker-popup') return;
   clearTimeout(cycle.timer);
   clearTimeout(cycle.safety);
   if (cycle.mode === 'direct') cycle.timer = setTimeout(() => enqueue(() => commit()), DIRECT_COMMIT_MS);
@@ -332,10 +299,6 @@ async function commit(index) {
   endCycle(true);
   if (!target) return;
 
-  if (c.mode === 'picker-window') {
-    chrome.windows.update(c.windowId, { focused: true }).catch(() => {});
-  }
-
   if (c.kind === 'bookmarks') {
     try {
       const winTabs = await chrome.tabs.query({ windowId: c.windowId });
@@ -344,9 +307,7 @@ async function commit(index) {
         .filter((t) => normalizeUrl(t.url || t.pendingUrl || '') === key)
         .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
       if (matched) {
-        if (matched.id !== c.hostTabId || c.mode === 'picker-window') {
-          await chrome.tabs.update(matched.id, { active: true });
-        }
+        if (matched.id !== c.hostTabId) await chrome.tabs.update(matched.id, { active: true });
         return;
       }
       await chrome.tabs.create({ url: target.url, windowId: c.windowId, active: true });
@@ -354,7 +315,7 @@ async function commit(index) {
     return;
   }
 
-  if (target.id == null || (target.id === c.hostTabId && c.mode !== 'picker-window')) return;
+  if (target.id == null || target.id === c.hostTabId) return;
   try {
     await chrome.tabs.update(target.id, { active: true });
   } catch (_) {
@@ -368,9 +329,14 @@ function endCycle(hide) {
   clearTimeout(cycle.safety);
   const c = cycle;
   cycle = null;
-  if (c.mode === 'picker-window') {
-    if (hide && c.popupWindowId != null) {
-      chrome.windows.remove(c.popupWindowId).catch(() => {});
+  if (c.mode === 'picker-popup') {
+    if (hide) {
+      if (c.popupPort) {
+        try {
+          c.popupPort.postMessage({ type: 'ts-hide' });
+        } catch (_) {}
+      }
+      chrome.runtime.sendMessage({ type: 'ts-hide' }).catch(() => {});
     }
     return;
   }
@@ -381,47 +347,48 @@ function endCycle(hide) {
 
 function sendHost(msg) {
   if (!cycle) return;
-  if (cycle.mode === 'picker-window') {
-    if (cycle.popupTabId != null) chrome.tabs.sendMessage(cycle.popupTabId, msg).catch(() => {});
+  if (cycle.mode === 'picker-popup') {
+    chrome.runtime.sendMessage(msg).catch(() => {});
     return;
   }
   chrome.tabs.sendMessage(cycle.hostTabId, msg, { frameId: 0 }).catch(() => {});
 }
 
+const isPickerPopupSender = (sender) =>
+  !!sender && sender.id === chrome.runtime.id && !sender.tab && sender.url === chrome.runtime.getURL('picker.html');
+
 function isCycleSender(sender) {
-  if (!cycle || !sender.tab) return false;
-  if (cycle.mode === 'picker-window') {
-    return (
-      sender.tab.id === cycle.popupTabId ||
-      (cycle.popupWindowId != null && sender.tab.windowId === cycle.popupWindowId) ||
-      cycle.openingPopup
-    );
-  }
-  return cycle.mode !== 'direct' && sender.tab.id === cycle.hostTabId;
+  if (!cycle) return false;
+  if (cycle.mode === 'picker-popup') return isPickerPopupSender(sender);
+  return cycle.mode !== 'direct' && !!sender.tab && sender.tab.id === cycle.hostTabId;
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || typeof msg.type !== 'string' || !sender.tab) return;
-  if (msg.type === 'ts-picker-ready') {
-    if (cycle && cycle.mode === 'picker-window' && cycle.meta) {
+  if (!msg || typeof msg.type !== 'string') return;
+  if (msg.type === 'ts-picker-ready' && isPickerPopupSender(sender)) {
+    (async () => {
+      if (!cycle || cycle.mode !== 'picker-popup' || !cycle.meta) {
+        // ツールバーアイコンを直接クリックして開いた場合は固定タブ一覧を出す
+        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        if (!tab) return { ok: false };
+        if (cycle) endCycle(true);
+        cycle = await buildPickerCycle('pinned', tab);
+        cycle.mode = 'picker-popup';
+      }
       const c = cycle;
-      c.popupTabId = sender.tab.id;
-      if (c.popupWindowId == null) c.popupWindowId = sender.tab.windowId;
-      loadThumbs(c.items)
-        .then((thumbs) => {
-          if (cycle !== c) sendResponse({ ok: false });
-          else sendResponse({ ok: true, ...c.meta, thumbs });
-        })
-        .catch(() => sendResponse({ ok: true, ...c.meta, thumbs: [] }));
-      return true;
-    }
-    sendResponse({ ok: false });
-    return;
+      const thumbs = await loadThumbs(c.items).catch(() => []);
+      if (cycle !== c) return { ok: false };
+      return { ok: true, ...c.meta, thumbs };
+    })()
+      .then((res) => sendResponse(res))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
   }
+  if (!sender.tab && !isPickerPopupSender(sender)) return;
   enqueue(async () => {
     if (!isCycleSender(sender)) return;
     if (msg.type === 'ts-commit') await commit(msg.index);
-    else if (msg.type === 'ts-cancel') endCycle(cycle.mode === 'picker-window');
+    else if (msg.type === 'ts-cancel') endCycle(false);
     else if (msg.type === 'ts-hover' && Number.isInteger(msg.index) && msg.index >= 0 && msg.index < cycle.items.length) {
       cycle.index = msg.index;
       armTimers();
@@ -431,7 +398,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 // 表示中のタブの content script から 20 秒おきに届く信号。受け取るだけで service worker の休止が先延ばしになる
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === 'ts-keepalive') port.onMessage.addListener(() => {});
+  if (port.name === 'ts-keepalive') {
+    port.onMessage.addListener(() => {});
+  } else if (port.name === 'ts-picker-popup') {
+    if (cycle && cycle.mode === 'picker-popup') cycle.popupPort = port;
+    port.onDisconnect.addListener(() => {
+      if (cycle && cycle.mode === 'picker-popup' && (!cycle.popupPort || cycle.popupPort === port)) {
+        enqueue(() => endCycle(false));
+      }
+    });
+  }
 });
 
 // ---------- タブ・ウィンドウのイベント ----------
@@ -452,24 +428,12 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
-  if (cycle && !cycle.openingPopup) {
-    if (cycle.mode === 'picker-window') {
-      if (windowId !== cycle.popupWindowId) enqueue(() => endCycle(true));
-    } else if (windowId !== cycle.windowId) {
-      enqueue(() => endCycle(true));
-    }
-  }
+  if (cycle && windowId !== cycle.windowId) enqueue(() => endCycle(true));
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   chrome.tabs
     .query({ active: true, windowId })
     .then(([t]) => t && scheduleCapture(windowId, t.id, 300))
     .catch(() => {});
-});
-
-chrome.windows.onRemoved.addListener((windowId) => {
-  if (cycle && cycle.mode === 'picker-window' && windowId === cycle.popupWindowId) {
-    enqueue(() => endCycle(false));
-  }
 });
 
 // インストール・更新時、すでに開いているタブにも content script を入れておく

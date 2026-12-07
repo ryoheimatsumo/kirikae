@@ -24,6 +24,10 @@
   "background": {
     "service_worker": "background.js"
   },
+  "action": {
+    "default_title": "__MSG_extName__",
+    "default_popup": "picker.html"
+  },
   "content_scripts": [
     {
       "matches": [

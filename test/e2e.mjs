@@ -159,16 +159,20 @@ try {
   const tabsAfterNewBm = await sw.evaluate(async (w) => (await chrome.tabs.query({ windowId: w })).length, mainWin);
   check('9 selecting unopened bookmark creates new tab D', (await active()) === 'Page D' && tabsAfterNewBm === tabsBeforeBm + 1, `${await active()} tabs=${tabsBeforeBm}->${tabsAfterNewBm}`);
 
-  // 10) restricted page fallback popup window for picker
+  // 10) restricted page fallback opens action popup (no extra browser window)
   await v.bringToFront(); await sleep(300);
-  const popupPromise = ctx.waitForEvent('page');
+  const winsBeforePopup = await sw.evaluate(async () => (await chrome.windows.getAll()).length);
   await openPinned();
-  const popup = await popupPromise;
-  await popup.waitForLoadState('load').catch(() => {});
-  await sleep(300);
-  check('10 restricted page opens picker popup window', !popup.isClosed() && (await st())?.mode === 'picker-window' && popup.url().endsWith('/picker.html'), JSON.stringify(await st()));
-  await popup.keyboard.down('1'); await sleep(400);
-  check('10 pressing 1 in popup switches original window to Page A', popup.isClosed() && (await active()) === 'Page A' && !(await st()), `closed=${popup.isClosed()} active=${await active()} st=${JSON.stringify(await st())}`);
+  await sleep(400);
+  const winsAfterPopup = await sw.evaluate(async () => (await chrome.windows.getAll()).length);
+  const popupInfo = await sw.evaluate(async () => {
+    const ctxs = chrome.runtime.getContexts ? await chrome.runtime.getContexts({ contextTypes: ['POPUP'] }) : [];
+    return { st: __kirikaeTest.state(), popups: ctxs.map((c) => c.documentUrl) };
+  });
+  check('10 restricted page opens action popup without extra window', winsAfterPopup === winsBeforePopup && popupInfo.st?.mode === 'picker-popup' && popupInfo.popups.some((u) => u.endsWith('/picker.html')), JSON.stringify({ winsBeforePopup, winsAfterPopup, ...popupInfo }));
+  await openPinned(); await sleep(300);
+  const popupsAfterClose = await sw.evaluate(async () => (chrome.runtime.getContexts ? (await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length : 0));
+  check('10 pressing openPinned again closes popup', !(await st()) && popupsAfterClose === 0, `st=${JSON.stringify(await st())} popups=${popupsAfterClose}`);
 
   const d = await sw.evaluate(async () => (await chrome.storage.local.get('diag')).diag || []);
   check('diag log recorded', d.length >= 5, d.map((x) => x.path + (x.why ? ':' + x.why : '') + (x.ctrl ? ':' + x.ctrl : '')).join(', '));
