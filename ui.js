@@ -6,7 +6,7 @@
       position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
       background: rgba(0, 0, 0, .22);
     }
-    .window { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .window { display: block; }
     .backdrop, .window {
       font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -16,7 +16,7 @@
       padding: 16px; border-radius: 18px; max-width: 92vw; max-height: 86vh; overflow-y: auto; box-sizing: border-box;
       background: rgb(248, 248, 250); box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
     }
-    .window .panel { max-width: none; max-height: none; overflow-y: visible; box-shadow: none; border-radius: 0; background: transparent; }
+    .window .panel { max-width: 740px; max-height: 580px; overflow-y: auto; box-shadow: none; border-radius: 0; background: transparent; }
     .header {
       grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
       padding: 0 4px 2px; color: #1d1d1f;
@@ -113,7 +113,8 @@
       if (e.movementX || e.movementY) pointerArmed = true;
     });
 
-    const cols = Math.max(1, Math.min(items.length, 5));
+    const maxCols = mode === 'window' ? 3 : 5;
+    const cols = Math.max(1, Math.min(items.length, maxCols));
     const panel = el('div', 'panel');
     panel.style.setProperty('--cols', String(cols));
 
