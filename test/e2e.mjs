@@ -174,6 +174,49 @@ try {
   const popupsAfterClose = await sw.evaluate(async () => (chrome.runtime.getContexts ? (await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length : 0));
   check('10 pressing openPinned again closes popup', !(await st()) && popupsAfterClose === 0, `st=${JSON.stringify(await st())} popups=${popupsAfterClose}`);
 
+  // 11) reloading host tab while picker is open clears stale cycle so next openPinned works immediately
+  await pc.bringToFront(); await sleep(250);
+  await openPinned(); await sleep(250);
+  check('11 picker open before reload', (await st())?.mode === 'picker');
+  await pc.reload({ waitUntil: 'load' }); await sleep(300);
+  check('11 reload clears cycle', !(await st()), JSON.stringify(await st()));
+  await openPinned(); await sleep(250);
+  check('11 openPinned works immediately after reload', (await st())?.mode === 'picker' && (await overlay(pc))?.n === 2);
+  await pc.keyboard.press('Escape'); await sleep(150);
+
+  // 12) reinjecting content.js cleans up orphaned DOM overlays and prevents duplicate key events
+  await pc.evaluate(() => { const ghost = document.createElement('kirikae-switcher'); ghost.id = 'ghost'; document.documentElement.appendChild(ghost); });
+  await sw.evaluate(async (w) => {
+    const [tab] = await chrome.tabs.query({ active: true, windowId: w });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['ui.js', 'content.js'] });
+  }, mainWin);
+  await sleep(150);
+  const ghostCount = await pc.evaluate(() => document.querySelectorAll('kirikae-switcher').length);
+  check('12 reinjection removes orphaned overlay element', ghostCount === 0, `count=${ghostCount}`);
+  await openPinned(); await sleep(250);
+  await pc.keyboard.press('ArrowRight'); await sleep(150);
+  check('12 single ArrowRight moves by 1 (no duplicate listeners)', (await overlay(pc))?.sel === 1, JSON.stringify(await overlay(pc)));
+  await pc.keyboard.press('Escape'); await sleep(150);
+
+  // 13) empty picker panel expands to fit empty message without horizontal clipping
+  await sw.evaluate(async (w) => {
+    for (const t of await chrome.tabs.query({ windowId: w, pinned: true })) {
+      await chrome.tabs.update(t.id, { pinned: false });
+    }
+  }, mainWin);
+  await openPinned(); await sleep(250);
+  const emptyFit = await pc.evaluate(() => {
+    const h = document.querySelector('kirikae-switcher');
+    const p = h?.shadowRoot?.querySelector('.panel');
+    const e = h?.shadowRoot?.querySelector('.empty');
+    if (!p || !e) return null;
+    const pr = p.getBoundingClientRect();
+    const er = e.getBoundingClientRect();
+    return { panelW: Math.round(pr.width), emptyW: Math.round(er.width), fits: er.right <= pr.right + 1 && p.scrollWidth <= p.clientWidth + 1 };
+  });
+  check('13 empty state fits inside panel without clipping', !!emptyFit?.fits, JSON.stringify(emptyFit));
+  await pc.keyboard.press('Escape'); await sleep(150);
+
   const d = await sw.evaluate(async () => (await chrome.storage.local.get('diag')).diag || []);
   check('diag log recorded', d.length >= 5, d.map((x) => x.path + (x.why ? ':' + x.why : '') + (x.ctrl ? ':' + x.ctrl : '')).join(', '));
 } finally { await ctx.close(); server.close(); }
