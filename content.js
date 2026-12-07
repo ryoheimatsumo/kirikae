@@ -4,15 +4,34 @@
 // ページの内容は読まない。外部への通信もしない。
 
 (() => {
-  // 拡張機能を再読み込みしたあとに古いインスタンスが残っていたら片付ける
+  const CLEANUP_EVENT = '__kirikae_cleanup__';
+  const instanceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+  // 拡張機能を再読み込みしたあとに古い Isolated World のインスタンスが残っていたら DOM イベント経由で片付ける
   if (typeof window.__kirikaeCleanup === 'function') {
     try {
       window.__kirikaeCleanup();
     } catch (_) {}
   }
+  try {
+    document.dispatchEvent(new CustomEvent(CLEANUP_EVENT, { detail: instanceId }));
+  } catch (_) {}
+
   const ac = new AbortController();
   const on = (target, type, fn) => target.addEventListener(type, fn, { capture: true, signal: ac.signal });
   const TAG = '__kirikae';
+  const isContextAlive = () => {
+    try {
+      return !!chrome.runtime && !!chrome.runtime.id;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  let cleanup = () => ac.abort();
+  on(document, CLEANUP_EVENT, (e) => {
+    if (e.detail !== instanceId) cleanup();
+  });
 
   if (window !== window.top) {
     const isNavKey = (e) =>
@@ -20,6 +39,10 @@
       (/^(Escape|Enter|Arrow(Left|Right|Up|Down))$/.test(e.key) ||
         (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey));
     const forward = (e) => {
+      if (!isContextAlive()) {
+        cleanup();
+        return;
+      }
       if (e.key === 'Control' || isNavKey(e)) {
         try {
           window.top.postMessage({ [TAG]: 1, type: e.type, key: e.key }, '*');
@@ -28,9 +51,12 @@
     };
     on(window, 'keydown', forward);
     on(window, 'keyup', forward);
-    window.__kirikaeCleanup = () => ac.abort();
+    window.__kirikaeCleanup = cleanup;
     return;
   }
+
+  // 再読み込み前の孤立したオーバーレイ要素があれば消しておく
+  document.querySelectorAll('kirikae-switcher').forEach((n) => n.remove());
 
   const QUICK_TAP_WINDOW_MS = 1500; // この時間内に Ctrl を押して離していたら「すばやく 1 回押した」とみなす
   const HELD_STALE_MS = 60000; // これより前の「押している」記録は信用しない
@@ -41,16 +67,24 @@
   let state = null; // { items, index, timed, picker, view }
 
   const send = (msg) => {
+    if (!isContextAlive()) {
+      cleanup();
+      return;
+    }
     try {
       chrome.runtime.sendMessage(msg).catch(() => {});
     } catch (_) {
-      /* 拡張機能が再読み込みされて接続が切れた */
+      cleanup();
     }
   };
 
   // ---------- キー入力 ----------
 
   function handleKey(type, key, ev) {
+    if (!isContextAlive()) {
+      cleanup();
+      return;
+    }
     if (key === 'Control') {
       if (type === 'keydown') {
         if (!ev || !ev.repeat) ctrlDownAt = Date.now();
@@ -89,18 +123,28 @@
     }
   });
   // 「押している」と思っていたのに、Ctrl なしでマウスが動いた = 離したのを取りこぼしていた
+  // 逆に Ctrl 付きで動いたなら Ctrl が押下中であることを記録する
   on(window, 'mousemove', (e) => {
+    if (!isContextAlive()) {
+      cleanup();
+      return;
+    }
+    if (e.ctrlKey && (!ctrlDownAt || ctrlUpAt >= ctrlDownAt)) ctrlDownAt = Date.now();
     if (state && state.view && !state.timed && !state.picker && !e.ctrlKey && (e.movementX || e.movementY)) commit();
   });
   on(window, 'blur', () =>
     setTimeout(() => {
+      if (!isContextAlive()) {
+        cleanup();
+        return;
+      }
       if (document.hasFocus()) return; // ページ内の iframe にフォーカスが移っただけ
       ctrlUpAt = Date.now();
       if (state && !state.timed) cancel();
     }, 0)
   );
   on(document, 'visibilitychange', () => {
-    if (document.hidden) close();
+    if (document.hidden && state) cancel();
   });
 
   // ---------- background からの指示 ----------
@@ -152,18 +196,20 @@
   };
   chrome.runtime.onMessage.addListener(onMessage);
 
-  window.__kirikaeCleanup = () => {
+  cleanup = () => {
     ac.abort();
     close();
     try {
       chrome.runtime.onMessage.removeListener(onMessage);
     } catch (_) {}
   };
+  window.__kirikaeCleanup = cleanup;
 
   // ---------- 一覧 ----------
 
   function open(items, index, timed, opts = {}) {
     close();
+    document.querySelectorAll('kirikae-switcher').forEach((n) => n.remove());
     state = { items, index, timed, picker: !!opts.picker, view: null };
     const ui = globalThis.__kirikaeUI;
     if (!ui) return;
@@ -191,6 +237,10 @@
   // 表示中のタブから 20 秒おきに軽い信号を送って起こしておく。表示されていないタブは送らない。
   let keepAlivePort = null;
   function keepAlive() {
+    if (!isContextAlive()) {
+      cleanup();
+      return;
+    }
     if (document.visibilityState !== 'visible') {
       if (keepAlivePort) {
         try {
@@ -203,11 +253,15 @@
     try {
       if (!keepAlivePort) {
         keepAlivePort = chrome.runtime.connect({ name: 'ts-keepalive' });
-        keepAlivePort.onDisconnect.addListener(() => (keepAlivePort = null));
+        keepAlivePort.onDisconnect.addListener(() => {
+          keepAlivePort = null;
+          if (!isContextAlive()) cleanup();
+        });
       }
       keepAlivePort.postMessage(0);
     } catch (_) {
-      keepAlivePort = null; // 拡張機能が再読み込みされた
+      keepAlivePort = null;
+      if (!isContextAlive()) cleanup();
     }
   }
   const keepAliveTimer = setInterval(keepAlive, 20000);

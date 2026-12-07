@@ -16,6 +16,7 @@
       padding: 16px; border-radius: 18px; max-width: 92vw; max-height: 86vh; overflow-y: auto; box-sizing: border-box;
       background: rgb(248, 248, 250); box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
     }
+    .panel.is-empty { grid-template-columns: minmax(280px, max-content); }
     .window .panel { max-width: 740px; max-height: 580px; overflow-y: auto; box-shadow: none; border-radius: 0; background: transparent; }
     .header {
       grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
@@ -24,7 +25,7 @@
     .heading { font-size: 14px; font-weight: 700; white-space: nowrap; }
     .hint { font-size: 11px; color: #6e6e73; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .empty {
-      grid-column: 1 / -1; padding: 28px 16px; text-align: center; color: #6e6e73; min-width: 280px;
+      grid-column: 1 / -1; padding: 24px 16px; text-align: center; color: #6e6e73; white-space: nowrap;
     }
     .card {
       width: 220px; box-sizing: border-box; padding: 8px; border-radius: 12px;
@@ -136,6 +137,7 @@
 
     let cards = [];
     if (!items.length) {
+      panel.classList.add('is-empty');
       panel.appendChild(el('div', 'empty', emptyText || ''));
     } else {
       cards = items.map((it, i) => {

@@ -19,6 +19,7 @@ const DIAG_MAX = 50;
 //       | 'direct'（一覧を出せないページ。時間で確定）
 //       | 'picker'（ページに重ねて開きっぱなし）| 'picker-popup'（制限ページ用のアクションポップアップ）
 let cycle = null;
+let activePopupPort = null;
 let queue = Promise.resolve();
 const enqueue = (fn) => {
   queue = queue.then(fn).catch((e) => console.warn('[kirikae]', e));
@@ -126,15 +127,19 @@ async function buildPickerCycle(kind, tab) {
 }
 
 async function openPicker(kind, tab) {
-  // 同じピッカーが開いているときに再度ショートカットを押したら閉じる（トグル）
-  if (cycle && cycle.kind === kind) {
-    endCycle(true);
-    return;
-  }
-  if (cycle) endCycle(true);
-
   if (!tab || !tab.active) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab) return;
+
+  // 同じピッカーがこのタブ・ウィンドウで実際に開いているときだけトグルで閉じる
+  if (cycle && cycle.kind === kind) {
+    const sameOverlay = cycle.mode === 'picker' && belongsToCycle(tab);
+    const samePopup = cycle.mode === 'picker-popup' && cycle.windowId === tab.windowId && !!cycle.popupPort;
+    if (sameOverlay || samePopup) {
+      endCycle(true);
+      return;
+    }
+  }
+  if (cycle) endCycle(true);
 
   cycle = await buildPickerCycle(kind, tab);
   const c = cycle;
@@ -258,6 +263,18 @@ function isInjectable(url) {
   );
 }
 
+async function injectTab(tabId) {
+  for (const target of [{ tabId, allFrames: true }, { tabId, frameIds: [0] }]) {
+    try {
+      await chrome.scripting.executeScript({ target, files: ['ui.js', 'content.js'] });
+      return true;
+    } catch (_) {
+      /* 一部サブフレームや PDF ビューアなど注入できないページ */
+    }
+  }
+  return false;
+}
+
 async function tryShow(tab, msg) {
   if (!isInjectable(tab.url)) return { res: null, why: 'restricted-url' };
   try {
@@ -266,14 +283,11 @@ async function tryShow(tab, msg) {
   } catch (_) {
     /* content script がいない（インストール前から開いていたタブ等） */
   }
-  for (const target of [{ tabId: tab.id, allFrames: true }, { tabId: tab.id, frameIds: [0] }]) {
+  if (await injectTab(tab.id)) {
     try {
-      await chrome.scripting.executeScript({ target, files: ['ui.js', 'content.js'] });
       const r = await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
       if (r && r.ok) return { res: r, via: 'injected' };
-    } catch (_) {
-      /* 一部サブフレームや PDF ビューアなど注入できないページ */
-    }
+    } catch (_) {}
   }
   return { res: null, why: 'inject-failed' };
 }
@@ -374,6 +388,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (cycle) endCycle(true);
         cycle = await buildPickerCycle('pinned', tab);
         cycle.mode = 'picker-popup';
+        cycle.popupPort = activePopupPort;
       }
       const c = cycle;
       const thumbs = await loadThumbs(c.items).catch(() => []);
@@ -385,6 +400,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (!sender.tab && !isPickerPopupSender(sender)) return;
+  if (isPickerPopupSender(sender) && (msg.type === 'ts-commit' || msg.type === 'ts-cancel')) {
+    enqueue(async () => {
+      if (!isCycleSender(sender)) return;
+      if (msg.type === 'ts-commit') await commit(msg.index);
+      else if (msg.type === 'ts-cancel') endCycle(false);
+    }).finally(() => sendResponse({ ok: true }));
+    return true;
+  }
   enqueue(async () => {
     if (!isCycleSender(sender)) return;
     if (msg.type === 'ts-commit') await commit(msg.index);
@@ -401,8 +424,10 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name === 'ts-keepalive') {
     port.onMessage.addListener(() => {});
   } else if (port.name === 'ts-picker-popup') {
+    activePopupPort = port;
     if (cycle && cycle.mode === 'picker-popup') cycle.popupPort = port;
     port.onDisconnect.addListener(() => {
+      if (activePopupPort === port) activePopupPort = null;
       if (cycle && cycle.mode === 'picker-popup' && (!cycle.popupPort || cycle.popupPort === port)) {
         enqueue(() => endCycle(false));
       }
@@ -418,6 +443,9 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (cycle && cycle.mode !== 'picker-popup' && tabId === cycle.hostTabId && info.status === 'loading') {
+    enqueue(() => endCycle(false));
+  }
   if (info.status === 'complete' && tab.active) scheduleCapture(tab.windowId, tabId, 300);
 });
 
@@ -428,7 +456,9 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
-  if (cycle && windowId !== cycle.windowId) enqueue(() => endCycle(true));
+  // macOS ではアクションポップアップが開くと WINDOW_ID_NONE が飛ぶため、
+  // picker-popup はここで閉じずポップアップ自身のクローズ（port.onDisconnect）に任せる
+  if (cycle && cycle.mode !== 'picker-popup' && windowId !== cycle.windowId) enqueue(() => endCycle(true));
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   chrome.tabs
     .query({ active: true, windowId })
@@ -437,14 +467,23 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 });
 
 // インストール・更新時、すでに開いているタブにも content script を入れておく
-// （入れておかないと、そのタブでは Ctrl を押しているかどうかがわからない）
+// 表示中のタブを最優先で注入＆サムネイル撮影し、裏タブは少しずつ注入して初回操作の詰まりを防ぐ
 chrome.runtime.onInstalled.addListener(async () => {
   const tabs = await chrome.tabs.query({});
+  const injectable = tabs.filter((t) => !t.discarded && isInjectable(t.url));
+  const activeTabs = injectable.filter((t) => t.active);
+  const bgTabs = injectable.filter((t) => !t.active);
+  await Promise.all(activeTabs.map((t) => injectTab(t.id)));
+  for (const t of activeTabs) scheduleCapture(t.windowId, t.id, 300);
+  for (let i = 0; i < bgTabs.length; i += 4) {
+    await Promise.all(bgTabs.slice(i, i + 4).map((t) => injectTab(t.id)));
+  }
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  const tabs = await chrome.tabs.query({ active: true });
   for (const t of tabs) {
-    if (t.discarded || !isInjectable(t.url)) continue;
-    chrome.scripting
-      .executeScript({ target: { tabId: t.id, allFrames: true }, files: ['ui.js', 'content.js'] })
-      .catch(() => {});
+    if (isInjectable(t.url)) scheduleCapture(t.windowId, t.id, 400);
   }
 });
 
