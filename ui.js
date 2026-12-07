@@ -190,7 +190,10 @@
         cards.forEach((c, i) => {
           const active = i === sel;
           c.classList.toggle('sel', active);
-          if (active) c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          if (active) {
+            if (sel < cols) panel.scrollTop = 0;
+            else c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
         });
       },
       setThumb(i, dataUrl) {

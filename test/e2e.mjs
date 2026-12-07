@@ -217,6 +217,26 @@ try {
   check('13 empty state fits inside panel without clipping', !!emptyFit?.fits, JSON.stringify(emptyFit));
   await pc.keyboard.press('Escape'); await sleep(150);
 
+  // 14) Chrome 134+ dual bookmarks bar (empty local bar + populated synced account bar) & Other Bookmarks fallback
+  const bmCases = await sw.evaluate(() => {
+    const dual = __kirikaeTest.selectBookmarkNodes([{
+      id: '0',
+      children: [
+        { id: '1', folderType: 'bookmarks-bar', syncing: false, children: [] },
+        { id: '100', folderType: 'bookmarks-bar', syncing: true, children: [{ id: '101', title: 'Synced Site', url: 'https://synced.example/' }] },
+      ],
+    }]);
+    const fallbackOther = __kirikaeTest.selectBookmarkNodes([{
+      id: '0',
+      children: [
+        { id: '1', folderType: 'bookmarks-bar', syncing: false, children: [] },
+        { id: '2', folderType: 'other', syncing: true, children: [{ id: '201', title: 'Other Site', url: 'https://other.example/' }] },
+      ],
+    }]);
+    return { dual: dual.map((n) => n.title), fallbackOther: fallbackOther.map((n) => n.title) };
+  });
+  check('14 dual bookmarks-bar finds synced account bar & falls back to other bookmarks', bmCases.dual[0] === 'Synced Site' && bmCases.fallbackOther[0] === 'Other Site', JSON.stringify(bmCases));
+
   const d = await sw.evaluate(async () => (await chrome.storage.local.get('diag')).diag || []);
   check('diag log recorded', d.length >= 5, d.map((x) => x.path + (x.why ? ':' + x.why : '') + (x.ctrl ? ':' + x.ctrl : '')).join(', '));
 } finally { await ctx.close(); server.close(); }
