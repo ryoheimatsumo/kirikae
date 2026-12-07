@@ -13,6 +13,7 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArgEZh6tmsD3z55ubMtMkaco8hsf+X73pl7vtKcV/SThafkpkMHJOKPXMXE3qDc635YB5NMEGH+/Dd0xYlM9iT962yB2MBDGguWr4kmev8eUUbsP/7L0YcMin9bZgZmGCWEwKUxoX2isBlz9Cv/Km4ohJZvcIHr5gznvw8svCy7FU3qICvowU1MfRjGOSDwkNpPixiU3TRv1u6VxSCrBDZkHw6YAhbnCmfxY+OhKbSXQymTqO6QGkkG24Bzw8pi9EEtLjqK/vUl3MomqyCdAOl1nrsb0RPSRvHEfPlojf1RTRKWg/vPkODPn1592R4I4fmzwbXujqSEcyoG8w99YI9wIDAQAB",
   "permissions": [
     "tabs",
+    "bookmarks",
     "storage",
     "scripting",
     "favicon"
@@ -54,6 +55,12 @@
     },
     "cycle-backward": {
       "description": "__MSG_cmdBackward__"
+    },
+    "open-pinned": {
+      "description": "__MSG_cmdPinned__"
+    },
+    "open-bookmarks": {
+      "description": "__MSG_cmdBookmarks__"
     }
   }
 }

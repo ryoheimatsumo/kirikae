@@ -10,5 +10,26 @@
   },
   "cmdBackward": {
     "message": "Previous tab in recently used order (assign Ctrl+Shift+Tab or Ctrl+Shift+Q)"
+  },
+  "cmdPinned": {
+    "message": "Open pinned tabs list"
+  },
+  "cmdBookmarks": {
+    "message": "Open bookmarks bar list"
+  },
+  "headerPinned": {
+    "message": "Pinned tabs"
+  },
+  "headerBookmarks": {
+    "message": "Bookmarks"
+  },
+  "emptyPinned": {
+    "message": "No pinned tabs in this window"
+  },
+  "emptyBookmarks": {
+    "message": "No sites in the bookmarks bar"
+  },
+  "hintPicker": {
+    "message": "Arrow / 1–9 / click to pick · Enter to open · Esc to close"
   }
 }

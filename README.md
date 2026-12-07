@@ -15,6 +15,7 @@
 - Hold <kbd>Ctrl</kbd> and press your shortcut to open an overlay of the tabs in the current window, most recently used first (up to 10). The previous tab is preselected.
 - Keep pressing the shortcut to move through the list; release <kbd>Ctrl</kbd> to switch.
 - A quick tap jumps straight to the previous tab without showing the overlay.
+- Dedicated stay-open pickers with the same UI for pinned tabs (left-to-right in the current window) and bookmarks bar sites (switches to an open tab if present, otherwise opens a new tab).
 - Thumbnails of each tab, kept in memory only.
 - No network requests, no analytics, no accounts.
 
@@ -34,6 +35,8 @@ Open `chrome://extensions/shortcuts` and assign keys to **Kirikae**:
 |---|---|
 | Next tab in recently used order | <kbd>Ctrl</kbd>+<kbd>Q</kbd> |
 | Previous tab in recently used order | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> |
+| Open pinned tabs list | Any key (e.g. <kbd>Alt</kbd>+<kbd>P</kbd>) |
+| Open bookmarks bar list | Any key (e.g. <kbd>Alt</kbd>+<kbd>B</kbd>) |
 
 On macOS, choose the <kbd>Control</kbd> key (not <kbd>Command</kbd>).
 
@@ -62,10 +65,11 @@ This replaces Chrome's own <kbd>Ctrl</kbd>+<kbd>Tab</kbd> (next tab in strip ord
 | Quick tap | Switch to the previous tab without the overlay |
 | <kbd>Esc</kbd> | Close without switching |
 | Arrow keys, mouse click | Move the selection, switch to the clicked tab |
+| Pinned tabs / Bookmarks shortcut | Open a stay-open picker (press again to close). Pick with arrows, <kbd>1</kbd>–<kbd>9</kbd>, click, or <kbd>Enter</kbd>; <kbd>Esc</kbd> to close |
 
 ## Limitations
 
-- Chrome extensions can only draw on regular web pages. On the New Tab page, `chrome://` pages, the Chrome Web Store and the PDF viewer, Kirikae does not show the overlay: each press steps one tab further back and it switches 0.6 seconds after the last press.
+- Chrome extensions can only draw on regular web pages. On the New Tab page, `chrome://` pages, the Chrome Web Store and the PDF viewer, MRU switching does not show the overlay and switches 0.6 seconds after the last press, while the pinned tabs and bookmarks pickers open in a small popup window.
 - Browser UI such as the side panel, toolbar and tab strip cannot be covered. The overlay covers the page area only.
 - If Kirikae cannot tell whether <kbd>Ctrl</kbd> is still held (for example while typing in the address bar, or right after installing), it shows the overlay and switches 0.9 seconds after the last press, or as soon as it sees <kbd>Ctrl</kbd> released.
 - The overlay is shown in the top layer, so it appears above a page's modal dialogs. While a modal dialog is open, mouse clicks on the overlay don't work; keyboard does.
@@ -79,6 +83,7 @@ Kirikae makes no network requests. Thumbnails are stored in `chrome.storage.sess
 | Permission | Why |
 |---|---|
 | `tabs` | Read tab titles and URLs to build the list, and switch tabs |
+| `bookmarks` | Read direct sites in the bookmarks bar for the bookmarks picker |
 | `storage` | Keep thumbnails in memory and a short diagnostic log |
 | `scripting` | Add the overlay script to tabs that were open before installation |
 | `favicon` | Show site icons from Chrome's local cache |
@@ -117,6 +122,7 @@ The tests load the extension into Playwright's Chromium and drive it through a t
 | `background.js` | MRU ordering, switching, thumbnails, keep-alive |
 | `content.js` | Shows the overlay on the page and detects <kbd>Ctrl</kbd> release |
 | `ui.js` | Renders the overlay |
+| `picker.html` / `picker.js` | Fallback popup window for pickers on restricted pages (`chrome://`, etc.) |
 | `_locales/` | English and Japanese strings |
 
 ## License

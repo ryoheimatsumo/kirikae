@@ -13,7 +13,7 @@ const EXT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); };
-const colors = { a: '#f6c', b: '#6cf', c: '#9e6' };
+const colors = { a: '#f6c', b: '#6cf', c: '#9e6', d: '#fc9' };
 const server = http.createServer((req, res) => {
   const k = (req.url.match(/\/(\w)/) || [])[1] || 'a';
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -37,7 +37,20 @@ try {
   const active = () => sw.evaluate(async (w) => (await chrome.tabs.query({ active: true, windowId: w }))[0]?.title, mainWin);
   const st = () => sw.evaluate(() => __kirikaeTest.state());
   const step = (d) => sw.evaluate((d) => __kirikaeTest.step(d), d);
-  const overlay = (p) => p.evaluate(() => { const h = document.querySelector('kirikae-switcher'); if (!h) return null; const cards = [...h.shadowRoot.querySelectorAll('.card')]; return { n: cards.length, sel: cards.findIndex((c) => c.classList.contains('sel')) }; });
+  const openPinned = () => sw.evaluate(() => __kirikaeTest.openPinned());
+  const openBookmarks = () => sw.evaluate(() => __kirikaeTest.openBookmarks());
+  const overlay = (p) => p.evaluate(() => {
+    const h = document.querySelector('kirikae-switcher');
+    if (!h) return null;
+    const cards = [...h.shadowRoot.querySelectorAll('.card')];
+    return {
+      n: cards.length,
+      sel: cards.findIndex((c) => c.classList.contains('sel')),
+      titles: cards.map((c) => c.querySelector('.title')?.textContent),
+      dots: cards.map((c) => !!c.querySelector('.dot')),
+      keys: cards.map((c) => c.querySelector('.key')?.textContent || null),
+    };
+  });
 
   // 1) hold, press twice, release
   await pages.c.bringToFront(); await pages.c.keyboard.down('Control'); await step(1); await sleep(250);
@@ -93,6 +106,69 @@ try {
   const topInfo = await pa.evaluate(() => { const h = document.querySelector('kirikae-switcher'); const at = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return { open: !!h && h.matches(':popover-open'), onTop: at === h }; });
   check('7 overlay is in top layer while modal dialog open', topInfo.open, JSON.stringify(topInfo));
   await pa.keyboard.press('Escape'); await pa.keyboard.up('Control'); await sleep(200);
+  await pa.evaluate(() => document.getElementById('m')?.remove());
+
+  // 8) pinned tabs picker: strip order, stays open on Ctrl release, arrow + Enter, number key, toggle close
+  await sw.evaluate(async (w) => {
+    const tabs = await chrome.tabs.query({ windowId: w });
+    const a = tabs.find((t) => t.title === 'Page A');
+    const b = tabs.find((t) => t.title === 'Page B');
+    if (a) await chrome.tabs.update(a.id, { pinned: true });
+    if (b) await chrome.tabs.update(b.id, { pinned: true });
+  }, mainWin);
+  const pc = ctx.pages().find((p) => !p.isClosed() && p.url().endsWith('/c'));
+  await pc.bringToFront(); await sleep(250);
+  await pc.keyboard.down('Control'); await openPinned(); await sleep(250);
+  await pc.keyboard.up('Control'); await sleep(200);
+  const pinOv = await overlay(pc);
+  check('8 pinned picker stays open with strip order & key badges', (await st())?.mode === 'picker' && (await st())?.kind === 'pinned' && pinOv?.n === 2 && pinOv?.titles[0] === 'Page A' && pinOv?.titles[1] === 'Page B' && pinOv?.keys[0] === '1' && pinOv?.keys[1] === '2', JSON.stringify(pinOv));
+  await pc.keyboard.press('ArrowRight'); await sleep(150);
+  check('8 arrow right moves selection', (await overlay(pc))?.sel === 1);
+  await pc.keyboard.press('Enter'); await sleep(350);
+  check('8 Enter switches to Page B', (await active()) === 'Page B', await active());
+
+  // 8b) number key quick pick & toggle close
+  await pc.bringToFront(); await sleep(250);
+  await openPinned(); await sleep(250);
+  await openPinned(); await sleep(200);
+  check('8b pressing openPinned again toggles closed', !(await st()) && !(await overlay(pc)));
+  await openPinned(); await sleep(250);
+  await pc.keyboard.press('1'); await sleep(350);
+  check('8b number key 1 jumps to Page A', (await active()) === 'Page A', await active());
+
+  // 9) bookmarks bar picker: direct items only (skip folders), switches to open tab, opens new tab for unopened
+  await sw.evaluate(async (baseUrl) => {
+    const tree = await chrome.bookmarks.getTree();
+    const bar = tree[0].children.find((n) => n.folderType === 'bookmarks-bar') || tree[0].children.find((n) => n.id === '1') || tree[0].children[0];
+    await chrome.bookmarks.create({ parentId: bar.id, title: 'BM Open B', url: `${baseUrl}/b` });
+    const folder = await chrome.bookmarks.create({ parentId: bar.id, title: 'Subfolder' });
+    await chrome.bookmarks.create({ parentId: folder.id, title: 'Nested Hidden', url: `${baseUrl}/nested` });
+    await chrome.bookmarks.create({ parentId: bar.id, title: 'BM New D', url: `${baseUrl}/d` });
+  }, base);
+  await pc.bringToFront(); await sleep(250);
+  await openBookmarks(); await sleep(250);
+  const bmOv = await overlay(pc);
+  check('9 bookmark picker lists direct bar sites & marks open tab', (await st())?.kind === 'bookmarks' && bmOv?.n === 2 && bmOv?.titles[0] === 'BM Open B' && bmOv?.titles[1] === 'BM New D' && bmOv?.dots[0] === true && bmOv?.dots[1] === false, JSON.stringify(bmOv));
+  const tabsBeforeBm = await sw.evaluate(async (w) => (await chrome.tabs.query({ windowId: w })).length, mainWin);
+  await pc.keyboard.press('1'); await sleep(350);
+  const tabsAfterOpenBm = await sw.evaluate(async (w) => (await chrome.tabs.query({ windowId: w })).length, mainWin);
+  check('9 selecting already-open bookmark switches without new tab', (await active()) === 'Page B' && tabsAfterOpenBm === tabsBeforeBm, `${await active()} tabs=${tabsBeforeBm}->${tabsAfterOpenBm}`);
+  await pc.bringToFront(); await sleep(250);
+  await openBookmarks(); await sleep(250);
+  await pc.keyboard.press('2'); await sleep(500);
+  const tabsAfterNewBm = await sw.evaluate(async (w) => (await chrome.tabs.query({ windowId: w })).length, mainWin);
+  check('9 selecting unopened bookmark creates new tab D', (await active()) === 'Page D' && tabsAfterNewBm === tabsBeforeBm + 1, `${await active()} tabs=${tabsBeforeBm}->${tabsAfterNewBm}`);
+
+  // 10) restricted page fallback popup window for picker
+  await v.bringToFront(); await sleep(300);
+  const popupPromise = ctx.waitForEvent('page');
+  await openPinned();
+  const popup = await popupPromise;
+  await popup.waitForLoadState('load').catch(() => {});
+  await sleep(300);
+  check('10 restricted page opens picker popup window', !popup.isClosed() && (await st())?.mode === 'picker-window' && popup.url().endsWith('/picker.html'), JSON.stringify(await st()));
+  await popup.keyboard.down('1'); await sleep(400);
+  check('10 pressing 1 in popup switches original window to Page A', popup.isClosed() && (await active()) === 'Page A' && !(await st()), `closed=${popup.isClosed()} active=${await active()} st=${JSON.stringify(await st())}`);
 
   const d = await sw.evaluate(async () => (await chrome.storage.local.get('diag')).diag || []);
   check('diag log recorded', d.length >= 5, d.map((x) => x.path + (x.why ? ':' + x.why : '') + (x.ctrl ? ':' + x.ctrl : '')).join(', '));

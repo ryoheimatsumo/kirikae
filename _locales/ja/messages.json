@@ -10,5 +10,26 @@
   },
   "cmdBackward": {
     "message": "最近使った順に前のタブへ（Ctrl+Shift+Tab や Ctrl+Shift+Q を割り当てる）"
+  },
+  "cmdPinned": {
+    "message": "固定タブの一覧を開く"
+  },
+  "cmdBookmarks": {
+    "message": "ブックマークバーの一覧を開く"
+  },
+  "headerPinned": {
+    "message": "固定タブ"
+  },
+  "headerBookmarks": {
+    "message": "ブックマーク"
+  },
+  "emptyPinned": {
+    "message": "このウィンドウに固定タブはありません"
+  },
+  "emptyBookmarks": {
+    "message": "ブックマークバーにサイトがありません"
+  },
+  "hintPicker": {
+    "message": "矢印・1〜9・クリックで選択 / Enter で開く / Esc で閉じる"
   }
 }

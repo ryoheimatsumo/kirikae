@@ -13,31 +13,56 @@
     }
     .panel {
       display: grid; grid-template-columns: repeat(var(--cols), 220px); gap: 12px;
-      padding: 16px; border-radius: 18px; max-width: 92vw; box-sizing: border-box;
+      padding: 16px; border-radius: 18px; max-width: 92vw; max-height: 86vh; overflow-y: auto; box-sizing: border-box;
       background: rgb(248, 248, 250); box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
     }
-    .window .panel { max-width: none; box-shadow: none; border-radius: 0; background: transparent; }
+    .window .panel { max-width: none; max-height: none; overflow-y: visible; box-shadow: none; border-radius: 0; background: transparent; }
+    .header {
+      grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+      padding: 0 4px 2px; color: #1d1d1f;
+    }
+    .heading { font-size: 14px; font-weight: 700; white-space: nowrap; }
+    .hint { font-size: 11px; color: #6e6e73; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .empty {
+      grid-column: 1 / -1; padding: 28px 16px; text-align: center; color: #6e6e73; min-width: 280px;
+    }
     .card {
       width: 220px; box-sizing: border-box; padding: 8px; border-radius: 12px;
       border: 2px solid transparent; color: #1d1d1f; cursor: pointer;
     }
     .card.sel { border-color: #2f6fed; background: rgba(47, 111, 237, .10); }
     .thumb {
-      width: 200px; height: 125px; border-radius: 8px; overflow: hidden; background: #e6e6eb;
-      display: flex; align-items: center; justify-content: center;
+      position: relative; width: 200px; height: 125px; border-radius: 8px; overflow: hidden; background: #e6e6eb;
+    }
+    .media {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
     }
     .shot { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
     .big { width: 40px; height: 40px; }
+    .key {
+      position: absolute; top: 6px; left: 6px; min-width: 20px; height: 20px; padding: 0 5px;
+      box-sizing: border-box; border-radius: 6px; background: rgba(29, 29, 31, .72); color: #fff;
+      font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; pointer-events: none;
+    }
     .meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
     .fav { width: 16px; height: 16px; flex: none; }
     .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
-    .host { margin-top: 2px; color: #6e6e73; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .host {
+      margin-top: 2px; color: #6e6e73; font-size: 11px;
+      display: flex; align-items: center; gap: 5px; min-width: 0;
+    }
+    .host-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #2f6fed; flex: none; }
     @media (prefers-color-scheme: dark) {
       .panel { background: rgb(38, 38, 42); }
+      .header { color: #f2f2f7; }
+      .hint, .empty { color: #a1a1a6; }
       .card { color: #f2f2f7; }
       .card.sel { border-color: #6b97ff; background: rgba(107, 151, 255, .18); }
       .thumb { background: #3a3a40; }
+      .key { background: rgba(0, 0, 0, .72); }
       .host { color: #a1a1a6; }
+      .dot { background: #6b97ff; }
     }
   `;
 
@@ -64,8 +89,8 @@
     return img;
   };
 
-  // mode: 'overlay'（ページの上に重ねる）| 'window'（ページ全体を一覧にする。現在は未使用）
-  function mount(parent, { items, index, mode, onSelect, onCommit, onCancel }) {
+  // mode: 'overlay'（ページの上に重ねる）| 'window'（ページ全体を一覧にする）
+  function mount(parent, { items, index, mode, heading, emptyText, hint, showKeys, onSelect, onCommit, onCancel }) {
     const host = document.createElement('kirikae-switcher');
     host.style.cssText =
       mode === 'overlay'
@@ -88,36 +113,60 @@
       if (e.movementX || e.movementY) pointerArmed = true;
     });
 
+    const cols = Math.max(1, Math.min(items.length, 5));
     const panel = el('div', 'panel');
-    panel.style.setProperty('--cols', String(Math.max(1, Math.min(items.length, 5))));
-    const thumbs = [];
-    const setThumb = (thumb, it, dataUrl) => {
+    panel.style.setProperty('--cols', String(cols));
+
+    if (heading || hint) {
+      const header = el('div', 'header');
+      if (heading) header.appendChild(el('span', 'heading', heading));
+      if (hint && items.length) header.appendChild(el('span', 'hint', hint));
+      panel.appendChild(header);
+    }
+
+    const mediaSlots = [];
+    const setThumb = (media, dataUrl) => {
       const img = el('img', 'shot');
       img.alt = '';
       img.decoding = 'async';
-      img.onload = () => thumb.replaceChildren(img);
+      img.onload = () => media.replaceChildren(img);
       img.src = dataUrl;
     };
-    const cards = items.map((it, i) => {
-      const card = el('div', 'card');
-      const thumb = el('div', 'thumb');
-      thumbs.push(thumb);
-      thumb.appendChild(icon('big', it.url)); // サムネイルが届くまではアイコンを出しておく
-      if (it.thumb) setThumb(thumb, it, it.thumb);
-      const meta = el('div', 'meta');
-      meta.append(icon('fav', it.url), el('span', 'title', it.title || it.url));
-      card.append(thumb, meta, el('div', 'host', hostname(it.url)));
-      card.addEventListener('mousemove', () => {
-        if (pointerArmed) onSelect(i);
+
+    let cards = [];
+    if (!items.length) {
+      panel.appendChild(el('div', 'empty', emptyText || ''));
+    } else {
+      cards = items.map((it, i) => {
+        const card = el('div', 'card');
+        const thumb = el('div', 'thumb');
+        const media = el('div', 'media');
+        mediaSlots.push(media);
+        media.appendChild(icon('big', it.url)); // サムネイルが届くまではアイコンを出しておく
+        if (it.thumb) setThumb(media, it.thumb);
+        thumb.appendChild(media);
+        if (showKeys && i < 9) thumb.appendChild(el('span', 'key', String(i + 1)));
+
+        const meta = el('div', 'meta');
+        meta.append(icon('fav', it.url), el('span', 'title', it.title || it.url));
+
+        const hostRow = el('div', 'host');
+        if (it.open) hostRow.appendChild(el('span', 'dot'));
+        hostRow.appendChild(el('span', 'host-text', hostname(it.url) || it.url));
+
+        card.append(thumb, meta, hostRow);
+        card.addEventListener('mousemove', () => {
+          if (pointerArmed) onSelect(i);
+        });
+        card.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onCommit(i);
+        });
+        panel.appendChild(card);
+        return card;
       });
-      card.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onCommit(i);
-      });
-      panel.appendChild(card);
-      return card;
-    });
+    }
 
     outer.appendChild(panel);
     root.appendChild(outer);
@@ -133,20 +182,37 @@
     const view = {
       host,
       panel,
+      cols,
       paint(sel) {
-        cards.forEach((c, i) => c.classList.toggle('sel', i === sel));
+        cards.forEach((c, i) => {
+          const active = i === sel;
+          c.classList.toggle('sel', active);
+          if (active) c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
       },
       setThumb(i, dataUrl) {
-        if (thumbs[i] && dataUrl) setThumb(thumbs[i], items[i], dataUrl);
+        if (mediaSlots[i] && dataUrl) setThumb(mediaSlots[i], dataUrl);
       },
       remove() {
         host.remove();
       },
     };
-    view.paint(index);
+    if (cards.length) view.paint(index);
     return view;
   }
 
+  function nextIndex(index, length, cols, key) {
+    if (!length) return 0;
+    if (key === 'ArrowRight') return (index + 1) % length;
+    if (key === 'ArrowLeft') return (index - 1 + length) % length;
+    if (length <= cols) return key === 'ArrowDown' ? (index + 1) % length : (index - 1 + length) % length;
+    const row = Math.floor(index / cols);
+    const lastRow = Math.floor((length - 1) / cols);
+    if (key === 'ArrowDown') return row < lastRow ? Math.min(index + cols, length - 1) : index % cols;
+    if (key === 'ArrowUp') return row > 0 ? index - cols : Math.min(lastRow * cols + index, length - 1);
+    return index;
+  }
+
   // 拡張機能の再読み込み後に古い定義が残っていても、常に新しいもので上書きする
-  globalThis.__kirikaeUI = { mount };
+  globalThis.__kirikaeUI = { mount, nextIndex };
 })();

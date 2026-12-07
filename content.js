@@ -1,6 +1,6 @@
 // Kirikae — content script
-// トップフレーム: 一覧の表示と、Ctrl を離したことの検知。
-// サブフレーム: キー入力をトップフレームに転送するだけ（iframe にフォーカスがあっても Ctrl の離しを拾うため）。
+// トップフレーム: 一覧の表示と、Ctrl を離したこと・ピッカー操作の検知。
+// サブフレーム: キー入力をトップフレームに転送するだけ（iframe にフォーカスがあっても拾うため）。
 // ページの内容は読まない。外部への通信もしない。
 
 (() => {
@@ -15,8 +15,12 @@
   const TAG = '__kirikae';
 
   if (window !== window.top) {
+    const isNavKey = (e) =>
+      e.type === 'keydown' &&
+      (/^(Escape|Enter|Arrow(Left|Right|Up|Down))$/.test(e.key) ||
+        (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey));
     const forward = (e) => {
-      if (e.key === 'Control' || (e.type === 'keydown' && /^(Escape|Enter|Arrow(Left|Right|Up|Down))$/.test(e.key))) {
+      if (e.key === 'Control' || isNavKey(e)) {
         try {
           window.top.postMessage({ [TAG]: 1, type: e.type, key: e.key }, '*');
         } catch (_) {}
@@ -34,7 +38,7 @@
   // Ctrl を最後に押した・離した時刻（0 = このページではまだ見ていない）
   let ctrlDownAt = 0;
   let ctrlUpAt = 0;
-  let state = null; // { items, index, timed, view }
+  let state = null; // { items, index, timed, picker, view }
 
   const send = (msg) => {
     try {
@@ -52,17 +56,24 @@
         if (!ev || !ev.repeat) ctrlDownAt = Date.now();
       } else {
         ctrlUpAt = Date.now();
-        if (state) commit();
+        if (state && !state.picker) commit();
       }
       return;
     }
     if (!state || type !== 'keydown') return;
     let handled = true;
     if (key === 'Escape') cancel();
-    else if (key === 'Enter') commit();
-    else if (key === 'ArrowRight' || key === 'ArrowDown') move(1);
-    else if (key === 'ArrowLeft' || key === 'ArrowUp') move(-1);
-    else handled = false;
+    else if (key === 'Enter') state.items.length ? commit() : cancel();
+    else if (/^Arrow(Left|Right|Up|Down)$/.test(key)) moveKey(key);
+    else if (
+      state.picker &&
+      /^[1-9]$/.test(key) &&
+      (!ev || (!ev.ctrlKey && !ev.metaKey && !ev.altKey))
+    ) {
+      const idx = Number(key) - 1;
+      if (idx < state.items.length) commit(idx);
+      else handled = false;
+    } else handled = false;
     if (handled && ev) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -79,7 +90,7 @@
   });
   // 「押している」と思っていたのに、Ctrl なしでマウスが動いた = 離したのを取りこぼしていた
   on(window, 'mousemove', (e) => {
-    if (state && state.view && !state.timed && !e.ctrlKey && (e.movementX || e.movementY)) commit();
+    if (state && state.view && !state.timed && !state.picker && !e.ctrlKey && (e.movementX || e.movementY)) commit();
   });
   on(window, 'blur', () =>
     setTimeout(() => {
@@ -104,6 +115,19 @@
   const onMessage = (msg, _sender, sendResponse) => {
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'ts-show') {
+      const items = Array.isArray(msg.items) ? msg.items : [];
+      const index = msg.index | 0;
+      if (msg.picker) {
+        open(items, index, false, {
+          picker: true,
+          heading: msg.heading,
+          emptyText: msg.emptyText,
+          hint: msg.hint,
+          showKeys: !!msg.showKeys,
+        });
+        sendResponse({ ok: true, picker: true });
+        return;
+      }
       const focused = document.hasFocus();
       const ctrl = focused ? ctrlState() : 'unknown';
       if (ctrl === 'tapped') {
@@ -111,7 +135,7 @@
         return;
       }
       const timed = ctrl !== 'held';
-      open(Array.isArray(msg.items) ? msg.items : [], msg.index | 0, timed);
+      open(items, index, timed, { picker: false });
       sendResponse({ ok: true, timed, ctrl, focused });
     } else if (msg.type === 'ts-thumbs') {
       if (state && state.view && Array.isArray(msg.thumbs)) {
@@ -138,15 +162,19 @@
 
   // ---------- 一覧 ----------
 
-  function open(items, index, timed) {
+  function open(items, index, timed, opts = {}) {
     close();
-    state = { items, index, timed, view: null };
+    state = { items, index, timed, picker: !!opts.picker, view: null };
     const ui = globalThis.__kirikaeUI;
     if (!ui) return;
     state.view = ui.mount(document.documentElement || document.body, {
       items,
       index,
       mode: 'overlay',
+      heading: opts.heading,
+      emptyText: opts.emptyText,
+      hint: opts.hint,
+      showKeys: opts.showKeys,
       onSelect: select,
       onCommit: commit,
       onCancel: cancel,
@@ -214,9 +242,11 @@
     if (state.view) state.view.paint(i);
   }
 
-  function move(d) {
+  function moveKey(key) {
     if (!state || !state.items.length) return;
-    const n = state.items.length;
-    select((state.index + d + n) % n);
+    const cols = state.view ? state.view.cols : 5;
+    const ui = globalThis.__kirikaeUI;
+    const next = ui && ui.nextIndex ? ui.nextIndex(state.index, state.items.length, cols, key) : state.index;
+    select(next);
   }
 })();
