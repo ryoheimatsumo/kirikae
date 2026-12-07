@@ -6,6 +6,7 @@
 // 外部への通信は一切しない。サムネイルは chrome.storage.session（メモリ上のみ、ブラウザ終了で消える）に置く。
 
 const MAX_ITEMS = 10;
+const MAX_FALLBACK_BOOKMARKS = 50;
 const THUMB_WIDTH = 400;
 const MAX_THUMBS = 60;
 const DIRECT_COMMIT_MS = 600; // 一覧を出せないページ: 最後の押下からこの時間で確定
@@ -193,17 +194,37 @@ function normalizeUrl(raw) {
   }
 }
 
+function collectBookmarkUrls(nodes, limit, out = []) {
+  for (const n of nodes || []) {
+    if (out.length >= limit) break;
+    if (n.url && !/^javascript:/i.test(n.url)) out.push(n);
+    else if (n.children) collectBookmarkUrls(n.children, limit, out);
+  }
+  return out;
+}
+
+function selectBookmarkNodes(tree) {
+  const root = tree && tree[0];
+  const top = (root && root.children) || [];
+  // Chrome 134+ ではローカル用と Google アカウント同期用の 2 つの bookmarks-bar が存在しうるため、すべて読む
+  const bars = top
+    .filter((n) => n.folderType === 'bookmarks-bar' || n.id === '1')
+    .sort((a, b) => Number(!!b.syncing) - Number(!!a.syncing));
+  let nodes = bars.flatMap((bar) => (bar.children || []).filter((n) => n.url && !/^javascript:/i.test(n.url)));
+  // ブックマークバー直下が 0 件なら、バー内フォルダ → その他のブックマーク（⌘+D の既定保存先）へフォールバック
+  if (!nodes.length) nodes = collectBookmarkUrls(bars, MAX_FALLBACK_BOOKMARKS);
+  if (!nodes.length) {
+    const others = top
+      .filter((n) => n.folderType !== 'bookmarks-bar' && n.id !== '1')
+      .sort((a, b) => Number(!!b.syncing) - Number(!!a.syncing));
+    nodes = collectBookmarkUrls(others, MAX_FALLBACK_BOOKMARKS);
+  }
+  return nodes;
+}
+
 async function getBookmarkItems(active) {
   const tree = await chrome.bookmarks.getTree();
-  const root = tree && tree[0];
-  const bar =
-    (root &&
-      root.children &&
-      (root.children.find((n) => n.folderType === 'bookmarks-bar') ||
-        root.children.find((n) => n.id === '1') ||
-        root.children[0])) ||
-    null;
-  const nodes = (bar && bar.children ? bar.children : []).filter((n) => n.url && !/^javascript:/i.test(n.url));
+  const nodes = selectBookmarkNodes(tree);
 
   const winTabs = await chrome.tabs.query({ windowId: active.windowId });
   const tabByUrl = new Map();
@@ -554,5 +575,6 @@ globalThis.__kirikaeTest = {
   step: (dir) => enqueue(() => step(dir)),
   openPinned: () => enqueue(() => openPicker('pinned')),
   openBookmarks: () => enqueue(() => openPicker('bookmarks')),
+  selectBookmarkNodes,
   state: () => cycle && { mode: cycle.mode, kind: cycle.kind, index: cycle.index },
 };

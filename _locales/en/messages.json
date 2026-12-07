@@ -27,7 +27,7 @@
     "message": "No pinned tabs in this window"
   },
   "emptyBookmarks": {
-    "message": "No sites in the bookmarks bar"
+    "message": "No bookmarked sites found"
   },
   "hintPicker": {
     "message": "Arrow / 1–9 / click to pick · Enter to open · Esc to close"
