@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = path.join(ROOT, 'dist');
 
-const RUNTIME_FILES = ['background.js', 'content.js', 'ui.js', 'LICENSE'];
+const RUNTIME_FILES = ['background.js', 'content.js', 'ui.js', 'picker.html', 'picker.js', 'LICENSE'];
 const RUNTIME_DIRS = ['_locales', 'icons'];
 
 function fail(msg) {
