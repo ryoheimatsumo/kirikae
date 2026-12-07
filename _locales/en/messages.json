@@ -3,7 +3,7 @@
     "message": "Kirikae"
   },
   "extDescription": {
-    "message": "Pick a recently used Chrome tab from screenshot previews. Set your own keyboard shortcut. No network requests."
+    "message": "Preview recent Chrome tabs and open pinned tabs or bookmarks with keyboard shortcuts. Pick with 1–9, arrows, Enter, or a click."
   },
   "cmdForward": {
     "message": "Next tab in recently used order (assign Ctrl+Tab or Ctrl+Q)"

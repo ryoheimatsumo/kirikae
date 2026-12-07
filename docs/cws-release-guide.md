@@ -45,14 +45,17 @@ KEY FEATURES
 • Press the shortcut again to step through the list, then release Ctrl to switch.
 • Quick tap to jump straight back to the previous tab without showing the overlay.
 • Navigate with arrow keys or click any card; press Esc to cancel.
+• Open a dedicated picker for pinned tabs in the current window, listed from left to right.
+• Open the bookmarks picker to choose a site directly on your bookmarks bar. Kirikae switches to a matching open tab or opens the site in a new tab.
+• In either picker, press 1–9 to choose a numbered item, move with the arrow keys and press Enter, or click an item. Press Esc to close.
 • Displays tab thumbnails stored in memory only (cleared automatically when Chrome quits).
 • 100% local: no network requests, no analytics, no accounts.
 
 SETUP AFTER INSTALL
-The default is Ctrl+Q for next tab and Ctrl+Shift+Q for previous tab. To change these shortcuts or set them if they conflict with another shortcut, open chrome://extensions/shortcuts and find Kirikae. On macOS, these shortcuts use the Control key.
+The default is Ctrl+Q for next tab and Ctrl+Shift+Q for previous tab. To change these shortcuts or set them if they conflict with another shortcut, open chrome://extensions/shortcuts and find Kirikae. Assign shortcuts for the pinned tabs and bookmarks pickers on the same page. On macOS, the default shortcuts use the Control key.
 
 NOTES & LIMITATIONS
-• Chrome extensions cannot draw overlays on restricted pages such as the New Tab page, chrome:// pages, the Chrome Web Store, or the built-in PDF viewer. On those pages, Kirikae switches tabs directly without showing the overlay.
+• Chrome extensions cannot draw overlays on restricted pages such as the New Tab page, chrome:// pages, the Chrome Web Store, or the built-in PDF viewer. On those pages, recent-tab switching works without an overlay, and the pinned tabs and bookmarks pickers open in the Kirikae toolbar popup.
 • Thumbnails are captured shortly after a tab becomes visible; tabs not yet visited since Chrome started show their site icon instead.
 ```
 
@@ -66,14 +69,17 @@ NOTES & LIMITATIONS
 ・ショートカットを押すたびに次の候補へ移り、Ctrl を離すとそのタブに切り替わります。
 ・すばやく1回押すと、一覧を出さずに直前のタブへすぐ戻れます。
 ・矢印キーでの移動、マウスクリックでの切り替え、Esc でのキャンセルに対応しています。
+・固定タブの一覧を開くと、現在のウィンドウの固定タブを左から順に選べます。
+・ブックマークの一覧には、ブックマークバー直下のサイトが並びます。選んだサイトがすでに開いていればそのタブに切り替え、開いていなければ新規タブで開きます。
+・どちらの一覧でも、1〜9 キーで番号付きの項目を選ぶか、矢印キーで移動して Enter で決定できます。クリックで選択し、Esc で閉じることもできます。
 ・各タブのサムネイルはメモリ上だけに保持され、Chrome を終了すると消去されます。
 ・外部への通信、利用状況の収集、アカウント登録はいずれも行いません。
 
 インストール後の設定
-デフォルトは「次へ」が Ctrl+Q、「前へ」が Ctrl+Shift+Q です。変更したいときや、ほかのショートカットと競合して割り当てられなかったときは、chrome://extensions/shortcuts で「Kirikae」の設定を開いてください。Mac では Control キーを使います。
+デフォルトは「次へ」が Ctrl+Q、「前へ」が Ctrl+Shift+Q です。変更したいときや、ほかのショートカットと競合して割り当てられなかったときは、chrome://extensions/shortcuts で「Kirikae」の設定を開いてください。同じ画面で固定タブとブックマークの一覧を開くショートカットも割り当てられます。Mac ではデフォルトのショートカットに Control キーを使います。
 
 ご注意
-・Chrome の仕様上、新しいタブ、`chrome://` 画面、Chrome ウェブストア、PDF ビューア上には一覧を表示できません。それらのページでは一覧を出さずに直接タブを切り替えます。
+・Chrome の仕様上、新しいタブ、`chrome://` 画面、Chrome ウェブストア、PDF ビューア上には一覧を表示できません。それらのページでは、最近使ったタブへの切り替えは一覧なしで動作し、固定タブとブックマークの一覧は Kirikae のツールバーポップアップに表示されます。
 ・サムネイルはタブを表示した直後に撮影するため、Chrome 起動後にまだ開いていないタブはサイトアイコン表示になります。
 ```
 
@@ -81,12 +87,12 @@ NOTES & LIMITATIONS
 
 ## 4. Privacy Practices（プライバシー審査タブ）
 
-`<all_urls>` と `tabs` / `scripting` 権限を含むため、審査チームが内容を理解しやすいよう **英語** で具体的に記入します。以下をそのまま貼り付けられます。
+`<all_urls>` と `tabs` / `scripting` / `bookmarks` 権限を含むため、審査チームが内容を理解しやすいよう **英語** で具体的に記入します。以下をそのまま貼り付けられます。
 
 ### Single Purpose Description（単一目的の説明）
 
 ```text
-Kirikae lets users switch to a recently used tab in the current Chrome window with a keyboard shortcut. Users can jump straight to their previous tab or choose from a list with tab previews.
+Kirikae provides shortcut-driven navigation to Chrome tabs and bookmarked sites. Users can return to the previous tab, choose a recent or pinned tab in the current window, or select a site from the bookmarks bar to switch to its open tab or open it in a new tab.
 ```
 
 ### Permission Justifications（権限ごとの使用理由）
@@ -103,6 +109,10 @@ Kirikae lets users switch to a recently used tab in the current Chrome window wi
   ```text
   Kirikae uses this permission to load its bundled tab switcher scripts into eligible tabs that were already open when the extension was installed or updated, or that do not yet have the scripts running.
   ```
+- **`bookmarks`**
+  ```text
+  Kirikae reads the titles and URLs of sites directly on the bookmarks bar to display the bookmarks picker. When the user selects a bookmark, Kirikae switches to a matching open tab or opens the site in a new tab. The extension processes bookmark data locally and never transmits it.
+  ```
 - **`favicon`**
   ```text
   Kirikae uses Chrome’s local favicon cache to show the site icon for each tab, including when a tab preview is not available.
@@ -118,7 +128,7 @@ Kirikae lets users switch to a recently used tab in the current Chrome window wi
 
 ### Data Usage（データ利用の申告）
 
-- **ウェブ履歴**と**ウェブサイトのコンテンツ**を選択します。開いているタブの URL・タイトル・最終アクセス時刻、およびタブの画面プレビューを端末内で扱うためです。端末内だけの処理も申告対象です。[Google のユーザーデータ FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
+- **ウェブ履歴**と**ウェブサイトのコンテンツ**を選択します。開いているタブの URL・タイトル・最終アクセス時刻、固定状態、タブの画面プレビュー、およびブックマークバー直下のサイトのタイトルと URL を端末内で扱うためです。ブックマークの情報は一覧の表示と、選択されたサイトへの切り替えまたは新規タブでの起動に使い、外部へ送信しません。端末内だけの処理も申告対象です。[Google のユーザーデータ FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
 - **Certifications（誓約チェックボックス）**: 3項目すべてにチェックを入れる
   - I do not sell or transfer user data to third parties...
   - I do not use or transfer user data for purposes that are unrelated to the item's single purpose
